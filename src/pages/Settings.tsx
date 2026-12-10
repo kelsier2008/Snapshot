@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Camera, LogOut, Trash2, Link2, HardDrive, ShieldCheck } from 'lucide-react'
 import { Avatar, Button, ButtonLink, ConfirmModal, Modal, PageHeader, useToast } from '../components/ui'
 import { avatarUrl, deleteAccount, deleteUnusedPhotos, storageStats, uploadAvatar } from '../lib/api'
+import { forgetEmail } from '../lib/remember'
 import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth, displayName } from '../lib/auth'
 
@@ -166,7 +167,7 @@ export function SettingsPage() {
           <Button variant="ghost" onClick={() => setDeleteOpen(false)}>Cancel</Button>
           <Button variant="danger" disabled={deleteText !== 'DELETE'} loading={deleteBusy} onClick={async () => {
             setDeleteBusy(true)
-            try { await deleteAccount(); navigate('/', { replace: true }); toast('success', 'Your account has been deleted') }
+            try { await deleteAccount(); forgetEmail(); navigate('/', { replace: true }); toast('success', 'Your account has been deleted') }
             catch (e) { toast('error', errorMessage(e)); setDeleteBusy(false) }
           }}>Delete forever</Button>
         </div>

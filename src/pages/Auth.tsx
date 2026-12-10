@@ -4,6 +4,7 @@ import { Mail, CheckCircle2 } from 'lucide-react'
 import { Button, Logo, useToast } from '../components/ui'
 import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
+import { forgetEmail, keepsSignedIn, rememberEmail, rememberedEmail, setKeepSignedIn } from '../lib/remember'
 
 function safeNext(next: string | null) {
   return next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard'
@@ -37,31 +38,52 @@ function AuthShell({ title, subtitle, children, footer }: { title: string; subti
   )
 }
 
+/** Shown on log in and sign up. Unticked = signed out when the tab closes, and no email remembered. */
+function KeepSignedIn({ checked, onChange }: { checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-red" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>Keep me signed in on this computer<span className="block text-xs text-ink-3">Untick on a shared or public computer.</span></span>
+    </label>
+  )
+}
+
 export function LoginPage() {
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   const navigate = useNavigate()
   const { user } = useAuth()
-  const [email, setEmail] = useState('')
+  const [saved] = useState(rememberedEmail)
+  const [email, setEmail] = useState(saved)
   const [password, setPassword] = useState('')
+  const [keep, setKeep] = useState(keepsSignedIn)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   if (user) return <Navigate to={next} replace />
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true); setError(null)
+    setKeepSignedIn(keep) // decides where the session is stored, so it must come before signing in
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
     setBusy(false)
     if (error) return setError(errorMessage(error))
+    rememberEmail(email.trim())
     navigate(next, { replace: true })
   }
+  const notMe = () => { forgetEmail(); setEmail(''); setPassword('') }
   return (
     <AuthShell title="Welcome back" subtitle="Step back into the booth." footer={<>New to SNAPROOM? <Link to={`/signup${params.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-medium text-ink underline underline-offset-4">Create an account</Link></>}>
       <form onSubmit={submit} className="space-y-4">
-        <label className="block"><span className="mb-1.5 block text-sm font-medium">Email</span>
-          <input className="field" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <div>
+          <label className="block"><span className="mb-1.5 block text-sm font-medium">Email</span>
+            <input className="field" type="email" name="email" autoComplete="username email" required autoFocus={!saved} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          {saved && email === saved && (
+            <button type="button" onClick={notMe} className="mt-1 text-xs text-ink-3 underline underline-offset-2 hover:text-ink">Not you? Use another email</button>
+          )}
+        </div>
         <label className="block"><span className="mb-1.5 flex justify-between text-sm font-medium">Password <Link to="/forgot-password" className="font-normal text-ink-3 hover:text-ink">Forgot?</Link></span>
-          <input className="field" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          <input className="field" type="password" name="password" autoComplete="current-password" required autoFocus={Boolean(saved)} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        <KeepSignedIn checked={keep} onChange={setKeep} />
         {error && <p role="alert" className="rounded-xl bg-red/10 px-3 py-2 text-sm text-red-deep">{error}</p>}
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy}>Log in</Button>
       </form>
@@ -77,6 +99,7 @@ export function SignupPage() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [keep, setKeep] = useState(keepsSignedIn)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [checkEmail, setCheckEmail] = useState(false)
@@ -85,12 +108,14 @@ export function SignupPage() {
     e.preventDefault()
     if (password.length < 8) return setError('Use at least 8 characters for your password.')
     setBusy(true); setError(null)
+    setKeepSignedIn(keep)
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(), password,
       options: { data: { display_name: name.trim().slice(0, 60) }, emailRedirectTo: `${window.location.origin}${next}` },
     })
     setBusy(false)
     if (error) return setError(errorMessage(error))
+    rememberEmail(email.trim())
     if (!data.session) return setCheckEmail(true)
     navigate(next, { replace: true })
   }
@@ -107,10 +132,11 @@ export function SignupPage() {
         <label className="block"><span className="mb-1.5 block text-sm font-medium">Your name</span>
           <input className="field" autoComplete="name" required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Aanya" /></label>
         <label className="block"><span className="mb-1.5 block text-sm font-medium">Email</span>
-          <input className="field" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          <input className="field" type="email" name="email" autoComplete="username email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label className="block"><span className="mb-1.5 block text-sm font-medium">Password</span>
-          <input className="field" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input className="field" type="password" name="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
           <span className="mt-1 block text-xs text-ink-3">At least 8 characters.</span></label>
+        <KeepSignedIn checked={keep} onChange={setKeep} />
         {error && <p role="alert" className="rounded-xl bg-red/10 px-3 py-2 text-sm text-red-deep">{error}</p>}
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy}>Create account</Button>
       </form>

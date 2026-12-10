@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { authStorage } from './remember'
 
 // VITE_* for local / manual setup; NEXT_PUBLIC_* are set automatically by the Vercel ⇄ Supabase integration.
 const env = import.meta.env as Record<string, string | undefined>
@@ -8,7 +9,7 @@ const key = env.VITE_SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY || e
 export const isConfigured = Boolean(url && key)
 
 export const supabase = createClient(url ?? 'http://localhost:54321', key ?? 'missing-key', {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: authStorage },
   realtime: { params: { eventsPerSecond: 10 } },
 })
 
