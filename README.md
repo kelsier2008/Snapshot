@@ -4,6 +4,26 @@ A digital photo booth in the browser. Shoot 1–12 photos with your camera (or u
 
 React 19 · TypeScript · Vite · Tailwind CSS 4 · Framer Motion · Konva (canvas) · Supabase (Auth, Postgres + RLS, Storage, Realtime, Edge Functions).
 
+## Quick start (one command)
+
+1. Install **Node.js 20+** (https://nodejs.org) and **Docker Desktop** (https://www.docker.com/products/docker-desktop), and open Docker Desktop.
+2. Download the code:
+
+```bash
+git clone https://github.com/kelsier2008/Snapshot.git
+```
+
+3. Go into the folder and run the start script — it installs everything, starts the database, writes the settings files and launches the app:
+
+| Your computer | Command |
+|---|---|
+| macOS / Linux | `cd Snapshot && ./start-local.sh` |
+| Windows (PowerShell) | `cd Snapshot; powershell -ExecutionPolicy Bypass -File .\start-local.ps1` |
+
+4. Open **http://localhost:5173**. Emails (password reset) appear at http://127.0.0.1:54324. Press `Ctrl+C` to stop; `npx supabase stop` shuts the database down.
+
+The first run takes 5–15 minutes (Docker downloads the database images); later runs take about a minute.
+
 ---
 
 ## Contents
