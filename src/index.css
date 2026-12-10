@@ -1,0 +1,79 @@
+@import 'tailwindcss';
+
+/* SNAPROOM design tokens — warm darkroom paper, ink, and the red "PHOTOS" sign of a mall booth. */
+@theme {
+  --color-paper: #f5efe4;
+  --color-paper-2: #ece4d4;
+  --color-card: #fffdf8;
+  --color-ink: #1c1a17;
+  --color-ink-2: #4a453d;
+  --color-ink-3: #857d70;
+  --color-line: #ddd3c1;
+  --color-booth: #161311;
+  --color-booth-2: #221d19;
+  --color-booth-3: #312a24;
+  --color-red: #d9402b;
+  --color-red-deep: #b3301f;
+  --color-butter: #f2c14e;
+  --color-sage: #8fa58a;
+  --color-sky: #9cc0d8;
+  --color-blush: #f1c6c0;
+
+  --font-display: 'Fraunces', 'Georgia', serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+  --font-hand: 'Caveat', cursive;
+
+  --shadow-print: 0 1px 0 rgb(28 26 23 / 0.04), 0 10px 24px -12px rgb(28 26 23 / 0.35);
+  --shadow-lift: 0 2px 0 rgb(28 26 23 / 0.04), 0 24px 48px -20px rgb(28 26 23 / 0.45);
+
+  --animate-develop: develop 2.4s ease-out both;
+  --animate-flash: flash 0.5s ease-out both;
+  --animate-pop: pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes develop {
+  0% { filter: grayscale(1) brightness(1.6) contrast(0.4) blur(2px); opacity: 0.6; }
+  100% { filter: none; opacity: 1; }
+}
+@keyframes flash {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+@keyframes pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+    font-feature-settings: 'ss01', 'cv11';
+  }
+  /* subtle paper grain */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0.35;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.11 0 0 0 0 0.1 0 0 0 0 0.09 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  #root { position: relative; z-index: 1; min-height: 100dvh; }
+  :focus-visible { outline: 2px solid var(--color-red); outline-offset: 2px; }
+  ::selection { background: var(--color-butter); color: var(--color-ink); }
+  input[type='range'] { accent-color: var(--color-red); }
+}
+
+@layer components {
+  .label-mono { @apply font-mono text-[11px] uppercase tracking-[0.14em] text-ink-3; }
+  .field {
+    @apply w-full rounded-xl border border-line bg-card px-3.5 py-2.5 text-[15px] text-ink placeholder:text-ink-3/70
+      transition focus:border-ink focus:outline-none;
+  }
+  .print { @apply bg-card shadow-print; }
+  .scroll-thin { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+  .booth-scope .field { @apply border-booth-3 bg-booth-2 text-paper placeholder:text-paper/40 focus:border-paper/70; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
