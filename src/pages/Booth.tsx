@@ -324,7 +324,7 @@ function StepShell({ title, hint, children }: { title: string; hint?: string; ch
 
 function NextBar({ onBack, onNext, label, backLabel = 'Back', disabled }: { onBack?: () => void; onNext: () => void; label: string; backLabel?: string; disabled?: boolean }) {
   return (
-    <div className="mt-10 flex items-center justify-center gap-3">
+    <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
       {onBack && <Button variant="light" size="lg" onClick={onBack}><ArrowLeft className="h-4 w-4" /> {backLabel}</Button>}
       <Button variant="primary" size="lg" onClick={onNext} disabled={disabled}>{label} <ArrowRight className="h-4 w-4" /></Button>
     </div>

@@ -5,7 +5,7 @@ import { Camera, Flag, Heart, Pencil, Search, Share2, Sparkles, Star, Trash2, Ey
 import { Avatar, Button, ButtonLink, EmptyState, Modal, PageHeader, Spinner, timeAgo, useToast } from '../components/ui'
 import {
   avatarUrl, deleteCommunityTemplate, getCommunityTemplate, listCommunity, listReports, myFavoriteIds, reportTemplate, resolveReport,
-  toggleFavorite, updateCommunityTemplate, useCommunityTemplate, type FeedSort, type ReportRow,
+  toggleFavorite, updateCommunityTemplate, copyCommunityTemplate, type FeedSort, type ReportRow,
 } from '../lib/api'
 import { errorMessage, supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
@@ -139,7 +139,7 @@ export function CommunityTemplatePage() {
     if (!user) return navigate(`/login?next=/community/${id}`)
     setBusy(then)
     try {
-      const copyId = await useCommunityTemplate(t.id)
+      const copyId = await copyCommunityTemplate(t.id)
       toast('success', 'Added to My Templates')
       navigate(then === 'use' ? `/booth?template=${copyId}` : `/templates/${copyId}/edit`)
     } catch (e) { toast('error', errorMessage(e)) } finally { setBusy(null) }

@@ -29,7 +29,7 @@ export function Button({ variant = 'ink', size = 'md', loading, className, child
       {...rest}
       disabled={disabled || loading}
       className={clsx(
-        'inline-flex select-none items-center justify-center gap-2 rounded-full font-medium transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
         size === 'sm' && 'h-9 px-3.5 text-sm',
         size === 'md' && 'h-11 px-5 text-[15px]',
         size === 'lg' && 'h-14 px-7 text-base',
@@ -49,7 +49,7 @@ export function ButtonLink({ to, variant = 'ink', size = 'md', className, childr
     <Link
       to={to}
       className={clsx(
-        'inline-flex select-none items-center justify-center gap-2 rounded-full font-medium transition active:scale-[0.98]',
+        'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition active:scale-[0.98]',
         size === 'sm' && 'h-9 px-3.5 text-sm',
         size === 'md' && 'h-11 px-5 text-[15px]',
         size === 'lg' && 'h-14 px-7 text-base',
@@ -226,7 +226,7 @@ export function Avatar({ url, name, size = 36, className }: { url?: string | nul
 
 export function Segmented<T extends string>({ value, options, onChange, dark, className }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; dark?: boolean; className?: string }) {
   return (
-    <div className={clsx('inline-flex rounded-full p-1', dark ? 'bg-booth-3' : 'bg-paper-2', className)} role="radiogroup">
+    <div className={clsx('inline-flex max-w-full overflow-x-auto rounded-full p-1 scroll-thin', dark ? 'bg-booth-3' : 'bg-paper-2', className)} role="radiogroup">
       {options.map((o) => (
         <button
           key={o.value}
@@ -235,7 +235,7 @@ export function Segmented<T extends string>({ value, options, onChange, dark, cl
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={clsx(
-            'rounded-full px-3.5 py-1.5 text-sm font-medium transition',
+            'shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition',
             value === o.value ? (dark ? 'bg-paper text-ink' : 'bg-card text-ink shadow-print') : dark ? 'text-paper/60 hover:text-paper' : 'text-ink-3 hover:text-ink',
           )}
         >

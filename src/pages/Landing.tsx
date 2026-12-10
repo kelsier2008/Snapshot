@@ -31,7 +31,7 @@ export function LandingPage() {
       <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Logo />
         <div className="flex items-center gap-2">
-          <ButtonLink to="/community" variant="ghost" size="sm" className="hidden sm:inline-flex">Community</ButtonLink>
+          <span className="hidden sm:block"><ButtonLink to="/community" variant="ghost" size="sm">Community</ButtonLink></span>
           <ButtonLink to="/login" variant="ghost" size="sm">Log in</ButtonLink>
           <ButtonLink to="/signup" variant="ink" size="sm">Sign up</ButtonLink>
         </div>

@@ -381,7 +381,7 @@ export async function deleteCommunityTemplate(t: Pick<CommunityTemplate, 'id' | 
 }
 
 /** Creates a private copy in the caller's library; the original is never modified. */
-export async function useCommunityTemplate(id: string): Promise<string> {
+export async function copyCommunityTemplate(id: string): Promise<string> {
   const { data, error } = await supabase.rpc('use_community_template', { p_template: id })
   if (error) fail(error)
   return data as string

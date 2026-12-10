@@ -130,7 +130,7 @@ export function Editor(props: EditorProps) {
       const t = e.target as HTMLElement
       if (t.closest('input, textarea, select, [contenteditable]')) return
       const mod = e.metaKey || e.ctrlKey
-      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() }
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
       else if (selected && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); removeElement(selected.id); setSelectedId(null) }
       else if (selected && e.key.startsWith('Arrow') && !selected.locked) {
