@@ -29,7 +29,7 @@ function NotConfigured() {
   return (
     <div className="mx-auto max-w-lg px-6 py-24">
       <h1 className="font-display text-3xl font-semibold">SNAPROOM isn’t connected yet</h1>
-      <p className="mt-4 text-ink-2">Set <code className="font-mono">VITE_SUPABASE_URL</code> and <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in <code className="font-mono">.env.local</code> (or your hosting provider’s environment variables) and restart. See README.md.</p>
+      <p className="mt-4 text-ink-2">On Vercel, connect the Supabase integration (Project → Storage → Supabase) and redeploy. Locally, run <code className="font-mono">./start-local.sh</code>, or set <code className="font-mono">VITE_SUPABASE_URL</code> and <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in <code className="font-mono">.env.local</code>. See README.md.</p>
     </div>
   )
 }

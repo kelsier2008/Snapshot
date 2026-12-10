@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 const URL = process.env.SUPABASE_URL ?? 'http://127.0.0.1:54321'
 const ANON = process.env.SUPABASE_ANON_KEY ?? ''
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY ?? ''
-const FN = `${URL}/functions/v1`
+const FN = process.env.SNAPROOM_FUNCTIONS_URL ?? `${URL}/functions/v1` // set to http://localhost:3999/api to test the Vercel Functions
 
 const admin = createClient(URL, SERVICE, { auth: { persistSession: false } })
 const anon = () => createClient(URL, ANON, { auth: { persistSession: false } })
@@ -143,7 +143,7 @@ describe('share links (QR)', () => {
     const r = await callShare(publicToken)
     expect(r.status).toBe(200)
     expect(r.body.title).toBe('Alice private strip')
-    expect(r.body.image.url).toContain('/functions/v1/share?')
+    expect(r.body.image.url).toContain(`${FN}/share?`)
     expect(JSON.stringify(r.body)).not.toContain('/storage/')
     expect(JSON.stringify(r.body)).not.toContain(A.id) // no raw folder paths
     expect(r.body.image.download_url).toBeUndefined() // download not permitted

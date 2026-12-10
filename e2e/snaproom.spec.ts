@@ -48,7 +48,7 @@ test.describe.serial('SNAPROOM end to end', () => {
     await v.goto(shareUrl)
     await imageLoaded(v, 'main img')
     const src = await v.locator('main img').first().getAttribute('src')
-    expect(src).toContain('/functions/v1/share')
+    expect(src).toMatch(/\/(functions\/v1|api)\/share\?/)
     expect(src).not.toContain('/storage/')
 
     // revoke → the visitor loses access on reload

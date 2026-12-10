@@ -1,4 +1,4 @@
-import { supabase, FUNCTIONS_URL } from './supabase'
+import { supabase, FUNCTIONS_URL, ANON_KEY } from './supabase'
 import {
   cloneDoc, collectRefs, isLocal, refKey, sanitizeDoc, stripPhotos,
   type AssetRef, type DesignDoc, type DesignElement,
@@ -595,7 +595,7 @@ export interface SharedPayload {
 
 export async function fetchShared(token: string): Promise<SharedPayload> {
   const { data: s } = await supabase.auth.getSession()
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', apikey: import.meta.env.VITE_SUPABASE_ANON_KEY }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', apikey: ANON_KEY }
   if (s.session) headers.Authorization = `Bearer ${s.session.access_token}`
   const res = await fetch(`${FUNCTIONS_URL}/share`, { method: 'POST', headers, body: JSON.stringify({ token }) })
   const body = await res.json().catch(() => ({}))
@@ -629,7 +629,7 @@ export async function deleteAccount() {
   if (!s.session) throw new Error('Please sign in again')
   const res = await fetch(`${FUNCTIONS_URL}/delete-account`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${s.session.access_token}`, apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${s.session.access_token}`, apikey: ANON_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ confirm: true }),
   })
   const body = await res.json().catch(() => ({}))

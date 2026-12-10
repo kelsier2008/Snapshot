@@ -1,7 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+// VITE_* for local / manual setup; NEXT_PUBLIC_* are set automatically by the Vercel ⇄ Supabase integration.
+const env = import.meta.env as Record<string, string | undefined>
+const url = env.VITE_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL
+const key = env.VITE_SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 
 export const isConfigured = Boolean(url && key)
 
@@ -10,7 +12,14 @@ export const supabase = createClient(url ?? 'http://localhost:54321', key ?? 'mi
   realtime: { params: { eventsPerSecond: 10 } },
 })
 
-export const FUNCTIONS_URL = `${url ?? ''}/functions/v1`
+/** Public (anon / publishable) key — safe in the browser; access is enforced by RLS. */
+export const ANON_KEY = key ?? ''
+
+/**
+ * Where the share / delete-account functions live: on Vercel they are Vercel Functions under
+ * /api (no Supabase CLI deploy needed); elsewhere they are Supabase Edge Functions.
+ */
+export const FUNCTIONS_URL = env.VITE_FUNCTIONS_URL || (__SNAPROOM_ON_VERCEL__ ? '/api' : `${url ?? ''}/functions/v1`)
 
 /** Turns Supabase / Postgres errors into short human messages. */
 export function errorMessage(err: unknown): string {

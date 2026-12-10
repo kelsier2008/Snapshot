@@ -4,6 +4,9 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // NEXT_PUBLIC_* lets the Vercel ⇄ Supabase integration's variables work without renaming.
+  envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
+  define: { __SNAPROOM_ON_VERCEL__: JSON.stringify(Boolean(process.env.VERCEL)) },
   build: {
     rollupOptions: {
       output: {
