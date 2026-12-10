@@ -261,7 +261,7 @@ const ALLOWED_BUCKETS = new Set(['photos', 'room-photos', 'templates'])
 function sanitizeRef(ref: unknown): AssetRef | undefined {
   if (!ref || typeof ref !== 'object') return undefined
   const r = ref as Record<string, unknown>
-  if (typeof r.local === 'string') return { local: r.local.slice(0, 80) }
+  // `local` refs point at in-memory blobs of one browser tab; stored documents never carry them
   if (typeof r.bucket === 'string' && typeof r.path === 'string' && ALLOWED_BUCKETS.has(r.bucket) && !r.path.includes('..')) {
     return { bucket: r.bucket, path: r.path.slice(0, 300) }
   }

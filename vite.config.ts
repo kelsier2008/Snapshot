@@ -7,7 +7,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks(id) {
+        manualChunks(id: string) {
           if (id.includes('konva')) return 'canvas'
           if (id.includes('@supabase')) return 'supabase'
           if (id.includes('framer-motion') || id.includes('motion-dom')) return 'motion'

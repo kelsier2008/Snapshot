@@ -139,7 +139,7 @@ function sticker(id: string, x: number, y: number, size: number, rotation = 0): 
 }
 
 /** Generated decorations — ids start with `gen_` so they can be rebuilt on re-spacing. */
-function decorate(theme: Theme, kind: LayoutKind, g: Geometry, photos: PhotoEl[], title?: string): DesignElement[] {
+function decorate(theme: Theme, _kind: LayoutKind, g: Geometry, photos: PhotoEl[], title?: string): DesignElement[] {
   const els: DesignElement[] = []
   const scale = g.width / 600
   const f = g.footer

@@ -1,122 +1,71 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { lazy, Suspense, type ReactNode } from 'react'
+import { Route, Routes } from 'react-router-dom'
+import { AppLayout, RequireAuth } from './components/AppLayout'
+import { Spinner } from './components/ui'
+import { isConfigured } from './lib/supabase'
+import { LandingPage, NotFoundPage } from './pages/Landing'
+import { LoginPage, SignupPage, ForgotPasswordPage, ResetPasswordPage } from './pages/Auth'
 
-function App() {
-  const [count, setCount] = useState(0)
+// Heavier, canvas-based screens load on demand.
+const BoothPage = lazy(() => import('./pages/Booth').then((m) => ({ default: m.BoothPage })))
+const NewEditPage = lazy(() => import('./pages/EditorPages').then((m) => ({ default: m.NewEditPage })))
+const EditProjectPage = lazy(() => import('./pages/EditorPages').then((m) => ({ default: m.EditProjectPage })))
+const EditTemplatePage = lazy(() => import('./pages/EditorPages').then((m) => ({ default: m.EditTemplatePage })))
+const CreatePage = lazy(() => import('./pages/EditorPages').then((m) => ({ default: m.CreatePage })))
+const DashboardPage = lazy(() => import('./pages/Gallery').then((m) => ({ default: m.DashboardPage })))
+const GalleryPage = lazy(() => import('./pages/Gallery').then((m) => ({ default: m.GalleryPage })))
+const RoomsPage = lazy(() => import('./pages/Rooms').then((m) => ({ default: m.RoomsPage })))
+const RoomPage = lazy(() => import('./pages/Rooms').then((m) => ({ default: m.RoomPage })))
+const JoinRoomPage = lazy(() => import('./pages/Rooms').then((m) => ({ default: m.JoinRoomPage })))
+const CommunityPage = lazy(() => import('./pages/Community').then((m) => ({ default: m.CommunityPage })))
+const CommunityTemplatePage = lazy(() => import('./pages/Community').then((m) => ({ default: m.CommunityTemplatePage })))
+const AdminPage = lazy(() => import('./pages/Community').then((m) => ({ default: m.AdminPage })))
+const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })))
+const SharedViewPage = lazy(() => import('./pages/Shared').then((m) => ({ default: m.SharedViewPage })))
 
+const auth = (el: ReactNode) => <RequireAuth>{el}</RequireAuth>
+
+function NotConfigured() {
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    <div className="mx-auto max-w-lg px-6 py-24">
+      <h1 className="font-display text-3xl font-semibold">SNAPROOM isn’t connected yet</h1>
+      <p className="mt-4 text-ink-2">Set <code className="font-mono">VITE_SUPABASE_URL</code> and <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in <code className="font-mono">.env.local</code> (or your hosting provider’s environment variables) and restart. See README.md.</p>
+    </div>
   )
 }
 
-export default App
+export default function App() {
+  if (!isConfigured) return <NotConfigured />
+  return (
+    <Suspense fallback={<Spinner label="Loading" />}>
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignupPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/s/:token" element={<SharedViewPage />} />
+
+        {/* Full-screen studio views */}
+        <Route path="/booth" element={<BoothPage />} />
+        <Route path="/edit/new" element={<NewEditPage />} />
+        <Route path="/edit/:id" element={auth(<EditProjectPage />)} />
+        <Route path="/templates/:id/edit" element={auth(<EditTemplatePage />)} />
+
+        <Route element={<AppLayout />}>
+          <Route path="/create" element={<CreatePage />} />
+          <Route path="/community" element={<CommunityPage />} />
+          <Route path="/community/:id" element={<CommunityTemplatePage />} />
+          <Route path="/dashboard" element={auth(<DashboardPage />)} />
+          <Route path="/gallery" element={auth(<GalleryPage />)} />
+          <Route path="/rooms" element={auth(<RoomsPage />)} />
+          <Route path="/rooms/:id" element={auth(<RoomPage />)} />
+          <Route path="/join/:code" element={auth(<JoinRoomPage />)} />
+          <Route path="/settings" element={auth(<SettingsPage />)} />
+          <Route path="/admin" element={auth(<AdminPage />)} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </Suspense>
+  )
+}
