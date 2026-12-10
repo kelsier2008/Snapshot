@@ -1,3 +1,4 @@
+import { draftStore } from '../../lib/draft'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
@@ -18,7 +19,9 @@ import { Button, Modal, useToast } from '../ui'
 import {
   collectRefs, uid, isLocal, photoElements, stripPhotos, refKey,
   type AssetRef, type DesignDoc, type DesignElement, type PhotoEl,
+  type TextEl,
 } from '../../lib/design'
+import { ensureFont } from '../../lib/fonts'
 import { canvasToBlob, downloadBlob, loadRef, prepareUpload, registerLocal, safeFilename, resolveRef } from '../../lib/images'
 import { loadStickerImage } from '../../lib/stickers'
 import { getTheme } from '../../lib/themes'
@@ -55,7 +58,9 @@ async function preload(doc: DesignDoc) {
   await Promise.allSettled([
     ...collectRefs(doc).map((r) => loadRef(r)),
     ...doc.elements.filter((e) => e.type === 'sticker').map((e) => loadStickerImage((e as { sticker: string }).sticker)),
+    ...doc.elements.filter((e) => e.type === 'text').map((e) => ensureFont((e as TextEl).fontFamily, (e as TextEl).fontStyle)),
   ])
+  await new Promise((r) => requestAnimationFrame(() => r(null))) // let remounted text nodes draw
   await new Promise((r) => setTimeout(r, 300)) // let processed photos settle
 }
 
@@ -198,8 +203,10 @@ export function Editor(props: EditorProps) {
 
   const requireAccount = () => {
     if (user) return true
-    toast('info', 'Create a free account to save — your design will be waiting.')
-    navigate(`/login?next=${encodeURIComponent(window.location.pathname)}`)
+    // keep the edited design (and its in-memory photos) so it is still here after signing in
+    if (mode === 'project') draftStore.set({ doc, title, kind, roomId, tray, backTo })
+    toast('info', 'Log in or create a free account to save — your design will be waiting.')
+    navigate(`/login?next=${encodeURIComponent('/edit/new')}`)
     return false
   }
 
@@ -273,7 +280,7 @@ export function Editor(props: EditorProps) {
           <button onClick={redo} disabled={!d.canRedo} className="rounded-full p-2 hover:bg-ink/5 disabled:opacity-30" aria-label="Redo"><Redo2 className="h-5 w-5" /></button>
         </div>
         <div className="relative">
-          <Button variant="ghost" size="sm" onClick={() => setMenu(menu === 'download' ? null : 'download')} aria-label="Download"><Download className="h-4 w-4" /><span className="hidden md:inline">Download</span></Button>
+          <Button variant="ghost" size="sm" data-menu-trigger aria-haspopup="menu" aria-expanded={menu === 'download'} onClick={() => setMenu(menu === 'download' ? null : 'download')} aria-label="Download"><Download className="h-4 w-4" /><span className="hidden md:inline">Download</span></Button>
           {menu === 'download' && (
             <Menu onClose={() => setMenu(null)}>
               <MenuItem icon={Download} onClick={() => download('png')} label="High-res PNG" hint={`${exportWidth}px wide, lossless`} />
@@ -291,7 +298,7 @@ export function Editor(props: EditorProps) {
           <Button variant="primary" size="sm" className="rounded-r-none pr-3" loading={saving !== null} onClick={doSave}>
             <Save className="h-4 w-4" /> <span>{mode === 'template' ? 'Save template' : projectId ? 'Save' : 'Save'}</span>
           </Button>
-          <Button variant="primary" size="sm" className="rounded-l-none border-l border-white/20 px-2" aria-label="More save options" onClick={() => setMenu(menu === 'save' ? null : 'save')}><ChevronDown className="h-4 w-4" /></Button>
+          <Button variant="primary" size="sm" className="rounded-l-none border-l border-white/20 px-2" aria-label="More save options" data-menu-trigger aria-haspopup="menu" aria-expanded={menu === 'save'} onClick={() => setMenu(menu === 'save' ? null : 'save')}><ChevronDown className="h-4 w-4" /></Button>
           {menu === 'save' && (
             <Menu onClose={() => setMenu(null)}>
               {mode === 'project' && <MenuItem icon={Save} onClick={saveCreation} label="Save creation" hint="To your private gallery" />}
@@ -484,16 +491,24 @@ function TrayThumb({ refv, used, onClick }: { refv: AssetRef; used: boolean; onC
 }
 
 function Menu({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  const close = useRef(onClose)
+  close.current = onClose
   useEffect(() => {
-    const h = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('[data-menu]')) onClose() }
-    setTimeout(() => window.addEventListener('click', h), 0)
-    return () => window.removeEventListener('click', h)
-  }, [onClose])
-  return <div data-menu className="absolute right-0 top-11 z-30 w-64 overflow-hidden rounded-2xl border border-line bg-card p-1.5 shadow-lift">{children}</div>
+    // pointerdown outside closes; the menu's own trigger is excluded via data-menu-trigger so it can toggle
+    const down = (e: PointerEvent) => {
+      const t = e.target as HTMLElement
+      if (!t.closest('[data-menu]') && !t.closest('[data-menu-trigger]')) close.current()
+    }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
+    window.addEventListener('pointerdown', down)
+    window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('pointerdown', down); window.removeEventListener('keydown', key) }
+  }, [])
+  return <div data-menu role="menu" className="absolute right-0 top-11 z-30 w-64 overflow-hidden rounded-2xl border border-line bg-card p-1.5 shadow-lift">{children}</div>
 }
 function MenuItem({ icon: Icon, label, hint, onClick }: { icon: typeof Save; label: string; hint?: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-paper">
+    <button role="menuitem" onClick={onClick} className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-paper">
       <Icon className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" />
       <span><span className="block text-sm font-medium">{label}</span>{hint && <span className="block text-xs text-ink-3">{hint}</span>}</span>
     </button>

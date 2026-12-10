@@ -226,12 +226,13 @@ export function Avatar({ url, name, size = 36, className }: { url?: string | nul
 
 export function Segmented<T extends string>({ value, options, onChange, dark, className }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; dark?: boolean; className?: string }) {
   return (
-    <div className={clsx('inline-flex rounded-full p-1', dark ? 'bg-booth-3' : 'bg-paper-2', className)} role="tablist">
+    <div className={clsx('inline-flex rounded-full p-1', dark ? 'bg-booth-3' : 'bg-paper-2', className)} role="radiogroup">
       {options.map((o) => (
         <button
           key={o.value}
-          role="tab"
-          aria-selected={value === o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={clsx(
             'rounded-full px-3.5 py-1.5 text-sm font-medium transition',

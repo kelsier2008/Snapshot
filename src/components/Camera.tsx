@@ -131,7 +131,7 @@ export const CameraView = forwardRef<CameraViewHandle, {
   const [count, setCount] = useState<number | null>(null)
   const [flash, setFlash] = useState(false)
   const cancel = useRef(false)
-  useEffect(() => () => { cancel.current = true }, [])
+  useEffect(() => { cancel.current = false; return () => { cancel.current = true } }, [])
 
   useImperativeHandle(ref, () => ({
     shoot: async (seconds: number) => {

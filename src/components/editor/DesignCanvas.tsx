@@ -283,12 +283,15 @@ function PhotoNode({ el, draggable, onSelect, onChange, nodeRef, cropMode, showP
 }
 
 function TextNode({ el, draggable, onSelect, onChange, nodeRef }: ElProps<TextEl>) {
-  const [, force] = useState(0)
+  // Konva measures text when its props change, so a font that finishes loading later would leave
+  // stale metrics (wrong centring / wrapping). Remount the Text once the face is ready.
+  const fontKey = `${el.fontFamily}|${el.fontStyle}`
+  const [readyKey, setReadyKey] = useState<string | null>(null)
   useEffect(() => {
     let live = true
-    ensureFont(el.fontFamily, el.fontStyle).then(() => live && force((n) => n + 1))
+    ensureFont(el.fontFamily, el.fontStyle).then(() => live && setReadyKey(fontKey))
     return () => { live = false }
-  }, [el.fontFamily, el.fontStyle])
+  }, [el.fontFamily, el.fontStyle, fontKey])
   return (
     <Label
       ref={nodeRef}
@@ -303,6 +306,7 @@ function TextNode({ el, draggable, onSelect, onChange, nodeRef }: ElProps<TextEl
     >
       <Tag fill={el.background ?? undefined} cornerRadius={el.background ? el.fontSize * 0.25 : 0} />
       <Text
+        key={readyKey === fontKey ? `ready:${fontKey}` : 'pending'}
         text={el.text || ' '}
         width={el.w}
         fontFamily={el.fontFamily}
