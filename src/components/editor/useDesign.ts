@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import type { DesignDoc, DesignElement } from '../../lib/design'
+import type { DesignDoc, DesignElement, PhotoEl } from '../../lib/design'
 
 /** Design state with undo/redo. Rapid edits (slider drags) are coalesced into one step. */
 export function useDesign(initial: DesignDoc) {
@@ -36,7 +36,16 @@ export function useDesign(initial: DesignDoc) {
   }, [commit])
 
   const removeElement = useCallback((id: string) => {
-    commit((d) => ({ ...d, elements: d.elements.filter((e) => e.id !== id) }))
+    commit((d) => {
+      const removed = d.elements.find((e) => e.id === id)
+      let elements = d.elements.filter((e) => e.id !== id)
+      if (removed?.type === 'photo') {
+        // keep photo slots numbered 0..n-1 so layouts, duplicates and the booth still line up
+        const order = elements.filter((e): e is PhotoEl => e.type === 'photo').sort((a, b) => a.slot - b.slot).map((e) => e.id)
+        elements = elements.map((e) => (e.type === 'photo' ? { ...e, slot: order.indexOf(e.id) } : e))
+      }
+      return { ...d, elements }
+    })
   }, [commit])
 
   const reorder = useCallback((id: string, dir: 'up' | 'down' | 'top' | 'bottom') => {

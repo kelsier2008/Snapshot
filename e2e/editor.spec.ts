@@ -14,6 +14,45 @@ const pngSize = (b: Buffer) => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) }
 
 failOnPageErrors()
 
+test('photo frames can be added and deleted (list bin, inspector button, Delete key) and Undo restores them', async ({ page }) => {
+  await page.goto('/create')
+  await page.getByRole('button', { name: /Open blank canvas/ }).click()
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Layout', exact: true }).click()
+  const frames = page.getByRole('list', { name: 'Photo frames in this design' }).getByRole('listitem')
+  const start = await frames.count()
+
+  await page.getByRole('button', { name: 'Add a photo frame' }).click()
+  await page.getByRole('button', { name: 'Layout', exact: true }).click()
+  await expect(frames).toHaveCount(start + 1)
+
+  // 1) the bin next to the frame in the list
+  await page.getByRole('button', { name: `Delete frame ${start + 1}` }).click()
+  await expect(frames).toHaveCount(start)
+  await expect(page.getByText('Frame deleted')).toBeVisible()
+
+  // Undo brings it back
+  await page.getByRole('button', { name: 'Undo' }).first().click()
+  await expect(frames).toHaveCount(start + 1)
+
+  // 2) select it, then "Delete this frame" in the inspector
+  await frames.last().getByRole('button').first().click()
+  await page.getByRole('button', { name: 'Delete this frame' }).click()
+  await expect(frames).toHaveCount(start)
+
+  // 3) or the Delete key while a frame is selected
+  await page.getByRole('button', { name: 'Add a photo frame' }).click()
+  await page.getByRole('button', { name: 'Layout', exact: true }).click()
+  await expect(frames).toHaveCount(start + 1)
+  await frames.last().getByRole('button').first().click()
+  await page.keyboard.press('Delete')
+  await expect(frames).toHaveCount(start)
+
+  // remaining frames are renumbered 1..n with no gaps
+  const labels = await frames.locator('span.font-medium').allTextContents()
+  expect(labels).toEqual(labels.map((_, i) => `Frame ${i + 1}`))
+})
+
 test.describe.serial('editor and creator', () => {
   test('guest edits survive the login redirect, decorations change the export', async ({ page }) => {
     // create the account first, then sign out, so we can come back as a "guest who logs in"

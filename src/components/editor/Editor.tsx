@@ -336,7 +336,8 @@ export function Editor(props: EditorProps) {
                   {selected.type === 'photo' && (
                     <PhotoInspector el={selected} onUpdate={updateElement} cropMode={cropMode} setCropMode={setCropMode}
                       onReplace={() => pickFiles(selected.id, false)} onCamera={() => setCameraFor(selected.id)}
-                      onRemovePhoto={() => updateElement(selected.id, { src: undefined })} />
+                      onRemovePhoto={() => updateElement(selected.id, { src: undefined })}
+                      onDeleteFrame={() => { removeElement(selected.id); setSelectedId(null); toast('info', 'Frame deleted — Undo brings it back') }} />
                   )}
                   {selected.type === 'text' && <TextInspector el={selected} onUpdate={updateElement} />}
                   {(selected.type === 'sticker' || selected.type === 'doodle') && (
@@ -346,7 +347,9 @@ export function Editor(props: EditorProps) {
                   )}
                 </div>
               )}
-              {tab === 'layout' && <LayoutPanel doc={doc} commit={commit} onAddFrame={addFrame} onResizeCanvas={onResizeCanvas} />}
+              {tab === 'layout' && <LayoutPanel doc={doc} commit={commit} onAddFrame={addFrame} onResizeCanvas={onResizeCanvas}
+                selectedId={selectedId} onSelectFrame={(id) => setSelectedId(id)}
+                onDeleteFrame={(id) => { removeElement(id); if (selectedId === id) setSelectedId(null); toast('info', 'Frame deleted — Undo brings it back') }} />}
               {tab === 'photos' && (
                 <PhotosTray tray={tray} doc={doc} emptySlots={emptySlots} onUpload={() => pickFiles('many')} onCamera={() => setCameraFor('new')}
                   onPick={(ref) => placeInto(selected?.type === 'photo' ? selected.id : null, ref)} selectedIsPhoto={selected?.type === 'photo'} />

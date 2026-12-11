@@ -33,7 +33,7 @@ export function ElementActions({ el, onReorder, onDuplicate, onDelete, onUpdate 
         {el.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
       </ChipButton>
       <ChipButton onClick={() => onUpdate(el.id, { rotation: 0 })} title="Reset rotation"><RotateCcw className="h-4 w-4" /></ChipButton>
-      <ChipButton onClick={onDelete} title="Delete" className="!text-red"><Trash2 className="h-4 w-4" /></ChipButton>
+      <ChipButton onClick={onDelete} title={el.type === 'photo' ? 'Delete this frame' : 'Delete'} className="!text-red"><Trash2 className="h-4 w-4" /> {el.type === 'photo' ? 'Delete frame' : 'Delete'}</ChipButton>
     </div>
   )
 }
@@ -41,9 +41,9 @@ export function ElementActions({ el, onReorder, onDuplicate, onDelete, onUpdate 
 // ---------------------------------------------------------------------------
 // photo inspector
 // ---------------------------------------------------------------------------
-export function PhotoInspector({ el, onUpdate, cropMode, setCropMode, onReplace, onCamera, onRemovePhoto }: {
+export function PhotoInspector({ el, onUpdate, cropMode, setCropMode, onReplace, onCamera, onRemovePhoto, onDeleteFrame }: {
   el: PhotoEl; onUpdate: Update; cropMode: boolean; setCropMode: (v: boolean) => void
-  onReplace: () => void; onCamera: () => void; onRemovePhoto: () => void
+  onReplace: () => void; onCamera: () => void; onRemovePhoto: () => void; onDeleteFrame: () => void
 }) {
   const a = el.adjust
   return (
@@ -63,6 +63,7 @@ export function PhotoInspector({ el, onUpdate, cropMode, setCropMode, onReplace,
             <button className="text-sm text-ink-3 underline-offset-2 hover:text-ink hover:underline" onClick={onRemovePhoto}>Remove photo from frame</button>
           </>
         )}
+        <Button variant="outline" size="sm" className="w-full !text-red" onClick={onDeleteFrame}><Trash2 className="h-4 w-4" /> Delete this frame</Button>
       </Section>
       {el.src && (
         <Section title="Filter" action={<button className="text-xs text-ink-3 hover:text-ink" onClick={() => onUpdate(el.id, { adjust: { ...DEFAULT_ADJUST } })}>Reset</button>}>
@@ -418,10 +419,12 @@ export function BackgroundPanel({ doc, commit }: { doc: DesignDoc; commit: (d: D
   )
 }
 
-export function LayoutPanel({ doc, commit, onAddFrame, onResizeCanvas }: {
+export function LayoutPanel({ doc, commit, onAddFrame, onResizeCanvas, onSelectFrame, onDeleteFrame, selectedId }: {
   doc: DesignDoc; commit: (d: DesignDoc | ((d: DesignDoc) => DesignDoc), coalesce?: boolean) => void
   onAddFrame: () => void; onResizeCanvas?: (w: number, h: number) => void
+  onSelectFrame: (id: string) => void; onDeleteFrame: (id: string) => void; selectedId: string | null
 }) {
+  const frames = doc.elements.filter((e): e is PhotoEl => e.type === 'photo').sort((a, b) => a.slot - b.slot)
   const generated = !!doc.meta.layout && LAYOUTS.some((l) => l.id === doc.meta.layout)
   const count = doc.elements.filter((e) => e.type === 'photo').length
   const theme = getTheme(doc.meta.themeId)
@@ -461,7 +464,23 @@ export function LayoutPanel({ doc, commit, onAddFrame, onResizeCanvas }: {
       )}
       <Section title="Photo frames">
         <Button variant="outline" size="sm" className="w-full" onClick={onAddFrame} disabled={count >= MAX_PHOTOS}><Plus className="h-4 w-4" /> Add a photo frame</Button>
-        <p className="text-xs text-ink-3">Frames can be placed anywhere — drag, resize and rotate them freely.</p>
+        {frames.length > 0 && (
+          <ul className="space-y-1.5" aria-label="Photo frames in this design">
+            {frames.map((f) => (
+              <li key={f.id} className={clsx('flex items-center gap-2 rounded-xl border px-2.5 py-1.5', selectedId === f.id ? 'border-red bg-red/5' : 'border-line')}>
+                <button className="flex flex-1 items-center gap-2 text-left text-sm" onClick={() => onSelectFrame(f.id)}>
+                  <span className="grid h-7 w-7 place-items-center rounded-md bg-paper-2 font-mono text-xs">{f.slot + 1}</span>
+                  <span className="font-medium">Frame {f.slot + 1}</span>
+                  <span className="text-xs text-ink-3">{f.src ? 'has a photo' : 'empty'}</span>
+                </button>
+                <button className="rounded-full p-1.5 text-red hover:bg-red/10" onClick={() => onDeleteFrame(f.id)} aria-label={`Delete frame ${f.slot + 1}`} title="Delete frame">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-ink-3">Frames can be placed anywhere — drag, resize and rotate them freely. Tap a frame and press Delete, or use the bin, to remove it. Undo brings it back.</p>
       </Section>
       {onResizeCanvas && (
         <Section title="Canvas size">
