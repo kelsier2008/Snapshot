@@ -1,4 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { expect, test, type Browser, type Page } from '@playwright/test'
 
 export const run = Date.now().toString(36)
 export const PASSWORD = 'booth-pass-123'
@@ -58,4 +60,65 @@ export function failOnPageErrors() {
     hook(page); context.on('page', hook)
   })
   test.afterEach(() => { expect(errors.splice(0), 'uncaught errors in the page').toEqual([]) })
+}
+
+/** A value from the environment, or from .env.local (the same file Vite reads). */
+export function viteEnv(name: string) {
+  if (process.env[name]) return process.env[name]!
+  const file = readFileSync(new URL('../.env.local', import.meta.url), 'utf8')
+  return file.match(new RegExp(`^${name}=(.*)$`, 'm'))?.[1].trim() ?? ''
+}
+
+/** Run SQL as the database owner on the local stack (only used to fast-forward clocks). */
+export function sql(query: string) {
+  return execSync(`docker exec -i supabase_db_snaproom psql -U postgres -d postgres -v ON_ERROR_STOP=1 -tA`, { input: query, encoding: 'utf8' })
+}
+
+/** A new person in their own browser context: signed up, with a username. */
+export async function person(browser: Browser, name: string, tag: string) {
+  const context = await browser.newContext({ permissions: ['camera', 'microphone', 'clipboard-read', 'clipboard-write'] })
+  const page = await context.newPage()
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const email = `${tag}-${run}@example.com`
+  await signUp(page, name, email)
+  const username = `${tag}_${run}`.slice(0, 24)
+  await page.goto('/settings')
+  await page.getByRole('textbox', { name: 'Username' }).fill(username)
+  await page.getByRole('button', { name: 'Save profile' }).click()
+  await expect(page.getByText('Profile saved')).toBeVisible()
+  return { context, page, username, email, name, errors }
+}
+export type Person = Awaited<ReturnType<typeof person>>
+
+/**
+ * Call the API as whoever is signed in on `page` (or as an anonymous visitor), the way a
+ * curious user could from the browser console. Returns the HTTP status and parsed body.
+ */
+export async function api(page: Page, path: string, body?: unknown) {
+  return page.evaluate(async ({ url, anon, path, body }) => {
+    const store = [localStorage, sessionStorage].find((s) => Object.keys(s).some((k) => k.startsWith('sb-') && k.endsWith('-auth-token')))
+    const key = store && Object.keys(store).find((k) => k.startsWith('sb-') && k.endsWith('-auth-token'))
+    const token = store && key ? JSON.parse(store.getItem(key)!).access_token as string : anon
+    const r = await fetch(`${url}${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { apikey: anon, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const text = await r.text()
+    let data: unknown = text
+    try { data = JSON.parse(text) } catch { /* plain text */ }
+    return { status: r.status, data }
+  }, { url: viteEnv('VITE_SUPABASE_URL'), anon: viteEnv('VITE_SUPABASE_ANON_KEY'), path, body })
+}
+export const rpc = (page: Page, fn: string, args: Record<string, unknown> = {}) => api(page, `/rest/v1/rpc/${fn}`, args)
+
+/** `a` sends `b` a friend request from b's profile and `b` accepts it from Requests. */
+export async function befriend(a: Person, b: Person) {
+  await a.page.goto(`/u/${b.username}`)
+  await a.page.getByRole('button', { name: 'Add friend' }).click()
+  await expect(a.page.getByTestId('friend-action')).toContainText('Request sent')
+  await b.page.goto('/friends/requests')
+  await b.page.getByRole('button', { name: `Accept ${a.name}’s request` }).click()
+  await expect(b.page.getByTestId('request-received').filter({ hasText: a.name })).toHaveCount(0)
 }

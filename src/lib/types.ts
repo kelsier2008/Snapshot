@@ -8,6 +8,8 @@ export interface Profile {
   bio: string
   is_admin: boolean
   created_at: string
+  /** Public SNAPROOM ID, e.g. K7Q29XZM — set by the server, never edited. */
+  snap_id: string
 }
 
 export type ProjectKind = 'strip' | 'custom' | 'room'
@@ -24,6 +26,8 @@ export interface PhotoProject {
   export_path: string | null
   thumb_path: string | null
   is_favorite: boolean
+  /** Shown on the owner's profile to people who can see it (off by default). */
+  on_profile?: boolean
   created_at: string
   updated_at: string
 }

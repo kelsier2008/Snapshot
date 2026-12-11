@@ -12,6 +12,7 @@ import {
   type Conversation, type Member, type PersonLite,
 } from '../../lib/messages'
 import { MediaImage } from './parts'
+import { profilePath, sendFriendRequest } from '../../lib/friends'
 
 function PersonRow({ p, right, onClick }: { p: PersonLite; right?: React.ReactNode; onClick?: () => void }) {
   const Tag = onClick ? 'button' : 'div'
@@ -63,15 +64,21 @@ export function NewChatModal({ open, onClose, startMode = 'person' }: { open: bo
   const [title, setTitle] = useState('')
   const [picked, setPicked] = useState<PersonLite[]>([])
   const [busy, setBusy] = useState(false)
+  // someone who doesn't take messages from you (yet): offer a friend request instead
+  const [refusal, setRefusal] = useState<{ p: PersonLite; message: string; friendsOnly: boolean } | null>(null)
   useEffect(() => {
-    if (!open) { setTitle(''); setPicked([]); return }
+    if (!open) { setTitle(''); setPicked([]); setRefusal(null); return }
     setMode(startMode)
     myContacts().then(setContacts).catch(() => {})
   }, [open, startMode])
 
   const chatWith = async (p: PersonLite) => {
-    setBusy(true)
-    try { const id = await startDirect(p.id); onClose(); navigate(`/messages/${id}`) } catch (e) { toast('error', errorMessage(e)) } finally { setBusy(false) }
+    setBusy(true); setRefusal(null)
+    try { const id = await startDirect(p.id); onClose(); navigate(`/messages/${id}`) } catch (e) {
+      const message = errorMessage(e)
+      if (/friend|accepting/i.test(message)) setRefusal({ p, message, friendsOnly: /friend/i.test(message) })
+      else toast('error', message)
+    } finally { setBusy(false) }
   }
   const toggle = (p: PersonLite) => setPicked((x) => (x.some((y) => y.id === p.id) ? x.filter((y) => y.id !== p.id) : [...x, p].slice(0, 49)))
   const create = async () => {
@@ -89,13 +96,27 @@ export function NewChatModal({ open, onClose, startMode = 'person' }: { open: bo
       {mode === 'person' ? (
         <div className="space-y-4">
           <FindByUsername onFound={chatWith} />
+          {refusal && (
+            <div className="rounded-2xl border border-line bg-paper-2 p-4" role="status" data-testid="chat-refusal">
+              <p className="text-sm text-ink-2">{refusal.message}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {refusal.friendsOnly && (
+                  <Button size="sm" variant="primary" loading={busy} onClick={async () => {
+                    setBusy(true)
+                    try { await sendFriendRequest(refusal.p.id); toast('success', `Friend request sent to ${personName(refusal.p)}`); setRefusal(null) } catch (e) { toast('error', errorMessage(e)) } finally { setBusy(false) }
+                  }}><UserPlus className="h-4 w-4" /> Add friend</Button>
+                )}
+                <Button size="sm" variant="outline" onClick={() => { onClose(); navigate(profilePath(refusal.p)) }}>View profile</Button>
+              </div>
+            </div>
+          )}
           {contacts.length > 0 && (
             <div>
-              <p className="label-mono mb-1">People you know</p>
+              <p className="label-mono mb-1">Friends &amp; people you know</p>
               <div className="max-h-72 overflow-y-auto scroll-thin">{contacts.map((p) => <PersonRow key={p.id} p={p} onClick={() => !busy && chatWith(p)} />)}</div>
             </div>
           )}
-          <p className="text-xs text-ink-3">Usernames are on each person’s Settings page. Only exact usernames work, so nobody can browse the directory.</p>
+          <p className="text-xs text-ink-3">Most people only take messages from friends — if so, you’ll be offered to send a friend request. Find more people on the <button type="button" className="underline" onClick={() => { onClose(); navigate('/friends/find') }}>Friends</button> page.</p>
         </div>
       ) : (
         <div className="space-y-4">

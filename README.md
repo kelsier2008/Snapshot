@@ -30,13 +30,14 @@ The first run takes 5–15 minutes (Docker downloads the database images); later
 
 1. [What's in the box](#whats-in-the-box)
 2. [The Message Booth](#the-message-booth)
-3. [Run it locally](#run-it-locally)
-4. [Tests](#tests)
-5. [Deploy (Vercel only)](#deploy-vercel-only)
-6. [Making someone a moderator](#making-someone-a-moderator)
-7. [How privacy and sharing work](#how-privacy-and-sharing-work)
-8. [Project layout](#project-layout)
-9. [Known limitations](#known-limitations)
+3. [SNAPROOM Friends](#snaproom-friends)
+4. [Run it locally](#run-it-locally)
+5. [Tests](#tests)
+6. [Deploy (Vercel only)](#deploy-vercel-only)
+7. [Making someone a moderator](#making-someone-a-moderator)
+8. [How privacy and sharing work](#how-privacy-and-sharing-work)
+9. [Project layout](#project-layout)
+10. [Known limitations](#known-limitations)
 
 ---
 
@@ -55,6 +56,7 @@ The first run takes 5–15 minutes (Docker downloads the database images); later
 | Gallery: creations, photos, templates, favourites, share links | `src/pages/Gallery.tsx` |
 | Export: high-res PNG, JPEG, 4×6 in print sheet — rendered from the same canvas you edit | `src/components/editor/Editor.tsx` |
 | The Message Booth: private 1:1 and group chats with Polaroid messages, sealed letters, time capsules, voice notes, photo replies, a memory wall, an optional daily question and photo streaks ([details below](#the-message-booth)) | `src/pages/Messages.tsx`, `src/pages/MemoryWall.tsx`, `src/components/messages/*`, `src/lib/messages.ts`, `src/lib/messaging.tsx`, migration `20261211000001_message_booth.sql` |
+| SNAPROOM Friends: search by username or SNAPROOM ID, friend requests, personal invitation links with QR, profiles, favourites, blocking, privacy controls, an optional activity feed, and links into chats, shared booths and creations ([details below](#snaproom-friends)) | `src/pages/Friends.tsx`, `src/components/friends/*`, `src/lib/friends.ts`, migration `20261212000001_friends.sql` |
 
 ---
 
@@ -62,7 +64,7 @@ The first run takes 5–15 minutes (Docker downloads the database images); later
 
 A messaging space with the look of a photo-booth scrapbook. Open it from **Messages** in the top bar (`/messages`).
 
-**Starting a chat.** Each person picks a username in **Settings → Profile**. To start a chat you type someone's *exact* username: there is no directory to browse. Anyone can turn off *Let people find me by username* in **Settings → Messages & notifications**.
+**Starting a chat.** Each person picks a username in **Settings → Profile**. To start a chat you type someone's *exact* username: there is no directory to browse. By default only **friends** can start a new chat with you; **Settings → Friends & privacy** has *Who can message me* (Everyone / Friends only / Nobody) and *Who can find me in search*. Chats that already exist carry on; block someone to stop them.
 
 | Feature | How it works |
 |---|---|
@@ -94,6 +96,30 @@ A messaging space with the look of a photo-booth scrapbook. Open it from **Messa
   - Read notifications are kept for 30 days.
 
 Nothing extra needs configuring: it runs on the same Supabase project. On Vercel the new migration is applied by the next deploy.
+
+---
+
+## SNAPROOM Friends
+
+Open **Friends** in the top bar (`/friends`). The tabs are My friends, Requests (Received and Sent), Find friends, Invite, Suggestions and Activity. Everyone gets a **SNAPROOM ID** (for example `K7Q2-9XZM`), shown on the Friends page and in Settings.
+
+| Feature | How it works |
+|---|---|
+| Find friends | Search by exact username or SNAPROOM ID. Names and partial usernames only find people who chose *Everyone* under *Who can find me in search*. The default is *Exact username or ID*; *Nobody* hides you completely. Results show picture, name, username, bio and mutual friends, never an email address |
+| Requests | *Add friend* → *Request sent* (tap to cancel) → the other person can *Accept* or *Decline*. The server refuses duplicates, requests to yourself, requests to existing friends, requests involving a block and answers to requests that were already handled. A declined request is quiet; the sender can try again after 7 days. Limits: 30 requests an hour and 3 to the same person a day |
+| Personal invitation links | `/invite/<token>`, with Copy, WhatsApp, Telegram, Email, the phone's share sheet and a printable QR card. The link shows your profile, also to people who are signed out. They sign up or log in, then choose to send a request; the link never makes a friendship by itself. Links expire (1 week to 1 year) and can be turned off. The token is stored only as a SHA-256 hash, so a link can only be copied on the device that made it |
+| Profiles | `/u/<username>`: picture, name, username, bio, join date, mutual friends and the button for where you stand. The wall shows only the creations you pick (*Show on my profile* in the Gallery), plus your public community templates |
+| My friends | Search, favourites (pinned to the top, private to you), online status if the friend shares it, and for each friend: *Message*, *Make a strip for…*, *Send a creation*, *Invite to a shared booth*, *Remove friend*, *Block* |
+| Blocking | Ends the friendship, cancels requests and booth invitations, and locks one-to-one chats both ways. The blocked person can't find you, open your profile, send requests or message you, and isn't told. Unblock from **Settings → Friends & privacy** |
+| Activity (optional, off by default) | When you switch on *Share my activity with friends*, friends see that you made a strip, published a template, added a creation to your profile or started a shared booth. They never see the photos themselves, your chats or private projects. Entries are kept for 90 days |
+| Notifications | Friend requests, accepted requests, requests through your invitation link and shared booth invitations, live, in the bell. Each kind can be switched off in **Settings**. Removing a friend sends no notification |
+
+**Privacy and security** (enforced in Postgres):
+- `friendships`, `friend_invites`, `user_blocks`, `user_privacy_settings`, `friend_pins`, `friend_activity` and `room_invitations` all use Row Level Security. Every change goes through `SECURITY DEFINER` functions that check who is asking, so nobody can write a friendship, accept their own request or read someone else's links, blocks or settings.
+- Profiles are no longer readable by every signed-in user. You can see a profile if it's yours, if you're connected to that person (a friendship or request, a shared chat or booth), if they publish community templates, or if their search setting allows it. A person who blocked you is hidden.
+- *Show on my profile* only accepts files from your own export folder, and the storage policy re-checks that on every read.
+
+Nothing needs configuring. On Vercel the next deploy applies the migration, and existing accounts get a SNAPROOM ID and privacy settings that match their earlier choices.
 
 ---
 
@@ -143,8 +169,8 @@ Open http://localhost:5173. The camera needs a secure context: `localhost` count
 |---|---|---|
 | `npm run typecheck` | Strict TypeScript across the app | — |
 | `npm test` | Unit tests: every layout × photo count fits and doesn't overlap, all 15 themes generate valid designs, re-spacing/re-counting keeps photos, document sanitiser rejects foreign buckets / path traversal / oversize values, reaction ids match the database allowlist | — |
-| `npm run test:integration` (add `SNAPROOM_FUNCTIONS_URL=http://localhost:3999/api` with `node scripts/serve-api.mjs` running to test the Vercel Functions instead) | 83 security tests against the real database and functions (41 for the photo booth, 42 for the Message Booth): users can't read or write each other's projects, photos or storage; share links (owner-only creation, no storage URLs exposed, forged/replayed grants rejected, revoke and expiry take effect immediately, members-only links); rooms (join, lock, reset invite, remove, delete); community (forced fields ignored, copies never modify originals, favourites/reports counters, auto-hide at 3 reports, admin removal); account deletion. Message Booth: outsiders can't read, send, react, upload, list media or join channels; sealed capsules stay sealed until the database clock reaches the unlock time; invitations, invite links, roles and removals; wall, daily question, streaks; notification collapsing, muting, preferences and the 30-day cleanup; deleting an account removes its message media | `supabase start` + `functions serve` |
-| `npm run test:e2e` | 16 browser flows (including the guest smoke test below) in Chromium with a fake camera: staying signed in / remembered email / shared-computer mode; guest booth (camera stays off until asked), sign-up → shoot 3 photos → save → QR link opens for a stranger → revoke cuts them off; two accounts join a shared room and see each other's photo arrive live; publish to community → another user uses a copy; password reset through the emailed link; editor export (decorations change the PNG, guest edits survive the login redirect); custom booth → My Template → duplicate → reuse in the booth. Message Booth, with two or three real accounts: live chat with unread badges, notifications, receipts, typing, replies, reactions, edit, delete, a second device and search; photo reply, Polaroid with voice, voice note, sealed letter, time capsule (sealed for the recipient, also through the API, then opened after the database clock is moved forward); groups with invitations, invite link, group strip, memory wall, daily question, roles, rename and removal (the removed person loses the chat, the wall and the media); discoverability, hidden presence, notification preferences and photo streaks; booth → editor → *Send to …* | `supabase start` + `functions serve` + `npm run dev` |
+| `npm run test:integration` (add `SNAPROOM_FUNCTIONS_URL=http://localhost:3999/api` with `node scripts/serve-api.mjs` running to test the Vercel Functions instead) | 115 security tests against the real database and functions (41 for the photo booth, 42 for the Message Booth, 32 for Friends): users can't read or write each other's projects, photos or storage; share links (owner-only creation, no storage URLs exposed, forged/replayed grants rejected, revoke and expiry take effect immediately, members-only links); rooms (join, lock, reset invite, remove, delete); community (forced fields ignored, copies never modify originals, favourites/reports counters, auto-hide at 3 reports, admin removal); account deletion. Message Booth: outsiders can't read, send, react, upload, list media or join channels; sealed capsules stay sealed until the database clock reaches the unlock time; invitations, invite links, roles and removals; wall, daily question, streaks; notification collapsing, muting, preferences and the 30-day cleanup; deleting an account removes its message media. Friends: search privacy, requests (duplicates, races, self, answering twice, cancel, decline cooldown, remove), messaging permissions, invitation links (signed out, hidden accounts, revoked, expired, limits), blocking, private rows, internal helpers, frozen SNAPROOM IDs, presence settings, favourites, profile creations and their storage access, activity, booth invitations, suggestions and live updates on a second device | `supabase start` + `functions serve` |
+| `npm run test:e2e` | 20 browser flows (including the guest smoke test below) in Chromium with a fake camera: staying signed in / remembered email / shared-computer mode; guest booth (camera stays off until asked), sign-up → shoot 3 photos → save → QR link opens for a stranger → revoke cuts them off; two accounts join a shared room and see each other's photo arrive live; publish to community → another user uses a copy; password reset through the emailed link; editor export (decorations change the PNG, guest edits survive the login redirect); custom booth → My Template → duplicate → reuse in the booth. Message Booth, with two or three real accounts: live chat with unread badges, notifications, receipts, typing, replies, reactions, edit, delete, a second device and search; photo reply, Polaroid with voice, voice note, sealed letter, time capsule (sealed for the recipient, also through the API, then opened after the database clock is moved forward); groups with invitations, invite link, group strip, memory wall, daily question, roles, rename and removal (the removed person loses the chat, the wall and the media); discoverability, hidden presence, notification preferences and photo streaks; booth → editor → *Send to …*. Friends, with up to three accounts and a second device: search by username and SNAPROOM ID, send / cancel / decline / accept with live badges and notifications, duplicate requests refused, messaging friends vs strangers; invitation link opened signed out → sign up → request → accept → *already friends*, then turned off and expired; blocking from a chat and private data checks through the API; favourites, shared booth invitations, activity, profile wall, sending a creation and removing a friend | `supabase start` + `functions serve` + `npm run dev` |
 | `E2E_BASE_URL=https://your-app.vercel.app npx playwright test e2e/live-smoke.spec.ts --trace off` | Smoke test for a deployed site, as a guest (creates no account, stores nothing): landing, community feed from Supabase, share-link lookup through `/api/share`, shoot → decorate → download a strip | a deployed site |
 
 If Playwright's own browser isn't installed, point it at any Chromium: `PW_CHROMIUM_PATH=/path/to/chrome npm run test:e2e`.
@@ -198,6 +224,7 @@ Moderators get a shield icon in the header (→ `/admin`): open reports, dismiss
 - **Shared rooms** are visible only to members; the realtime channel is private and authorized by the same membership rules. Joining works from any network — it only needs the invite link.
 - **Community templates** are published copies with all photos removed. Using one creates your own private copy; the original can only be changed by its creator.
 - **Staying signed in.** *Keep me signed in on this computer* (ticked by default) keeps the session in `localStorage` and remembers the email address — never the password — so returning users only type their password. Unticked, the session lives in `sessionStorage` (gone when the tab closes) and no email is remembered. *Not you?* on the log-in page forgets the email. Code: `src/lib/remember.ts`.
+- **Friends** are opt-in on both sides: a request, or a link that someone chooses to use, never makes a friendship by itself. Search, messaging, online status and activity each have their own setting, and all of them start private ([details](#snaproom-friends)).
 - **Account deletion** removes the auth user, every row (via cascades) and every stored file the user owns.
 
 Rate limits: database triggers cap, per user, how many projects, photos, templates, signature styles, rooms, room photos and share links can be created per hour, and community posts and reports per day; the share function adds per-IP limits and account deletion a per-user limit. Uploads are type-sniffed, size-limited (bucket limits plus client checks), re-encoded (which strips EXIF/GPS) and downscaled before upload.
@@ -208,12 +235,14 @@ Rate limits: database triggers cap, per user, how many projects, photos, templat
 
 ```
 src/
-  pages/            route screens (Landing, Auth, Booth, EditorPages, Gallery, Rooms, Community, Settings, Shared, Messages, MemoryWall)
+  pages/            route screens (Landing, Auth, Booth, EditorPages, Gallery, Rooms, Community, Settings, Shared, Messages, MemoryWall, Friends)
   components/       AppLayout, Camera, ShareDialog, PublishDialog, LayoutMini, ui/ (design system)
   components/editor Konva canvas, panels, history
   components/messages  conversation view, message bubbles, composers (Polaroid, letter, capsule, photo, strip), people/groups, extras
+  components/friends   friend cards, the friend button, pickers for sending creations and booth invitations
   lib/              api (all data access), auth, design model + sanitiser, layouts, themes, stickers, images, fonts,
-                    messages (Message Booth data access), messaging (realtime + inbox state), polaroid (card renderer), reactions
+                    messages (Message Booth data access), messaging (realtime + inbox state), polaroid (card renderer), reactions,
+                    friends (Friends data access)
 supabase/
   migrations/       schema + RLS, storage, realtime authorization
   functions/        share (QR viewer + image proxy), delete-account — logic in _shared/handlers.js
@@ -235,3 +264,7 @@ e2e/                Playwright browser flows
 - Voice notes are recorded in whatever format the browser supports (WebM/Opus in Chrome and Firefox, MP4/AAC in Safari). Very old browsers without `MediaRecorder` can play voice notes but not record them.
 - Message search matches plain text in your chats (captions included). It doesn't search inside letters or sealed capsules.
 - Photo streak days and the daily question roll over at midnight UTC.
+- Removing a friend is silent by design: the other person isn't notified. Declining a request is silent too, but the request disappears from the sender's Sent list.
+- *Who can message me* applies to new chats. Chats that already exist carry on; block someone to stop them.
+- An invitation link can only be copied on the device that made it, because the server keeps only a hash. On another device, make a new link.
+- Online status is refreshed every 45 seconds, so "Online now" can stay up for up to two minutes after someone leaves.

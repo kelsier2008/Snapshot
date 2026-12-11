@@ -5,7 +5,7 @@ import clsx from 'clsx'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowDown, ArrowLeft, BellOff, Bookmark, Camera, Clock, Film, Flame, ImagePlus, Images, Mail, Mic, MoreVertical, Plus,
-  Send, Settings2, SquareStack, Trash2, Users, X, BellRing, MessageCircleQuestion, Pencil, RotateCcw,
+  Send, Settings2, SquareStack, Trash2, Users, X, BellRing, MessageCircleQuestion, Pencil, RotateCcw, Ban, UserRound,
 } from 'lucide-react'
 import { Avatar, Button, ConfirmModal, Modal, Spinner, Toggle, useToast } from '../ui'
 import { avatarUrl } from '../../lib/api'
@@ -25,6 +25,7 @@ import { LetterOpening } from './letters'
 import { DailyQuestionCard, StreakChip } from './extras'
 import { MediaImage, Popover, TypingDots, VoiceRecorder, useRecorder } from './parts'
 import { GroupSettingsModal } from './people'
+import { blockUser, friendState, profilePath, unblockUser } from '../../lib/friends'
 
 type Local = Message & { pending?: boolean; failed?: boolean }
 
@@ -57,7 +58,7 @@ export function ConversationView({ id, summary }: { id: string; summary: Convers
   const toast = useToast()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const { refresh: refreshInbox, refreshNotifications, setActiveConversation } = useMessaging()
+  const { refresh: refreshInbox, refreshNotifications, refreshFriends, setActiveConversation, subscribe } = useMessaging()
 
   const [conv, setConv] = useState<Conversation | null>(null)
   const [members, setMembers] = useState<Member[]>([])
@@ -86,6 +87,9 @@ export function ConversationView({ id, summary }: { id: string; summary: Convers
   const [deleting, setDeleting] = useState(false)
   const [stripFill, setStripFill] = useState<{ m: Message; slot: number } | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
+  const [confirmBlock, setConfirmBlock] = useState(false)
+  // one-to-one chats stop when either person blocks the other
+  const [blockState, setBlockState] = useState<'blocked' | 'unavailable' | null>(null)
   const [voiceMode, setVoiceMode] = useState(false)
   const [savedList, setSavedList] = useState<Message[] | null>(null)
   const [highlight, setHighlight] = useState<string | null>(null)
@@ -110,6 +114,14 @@ export function ConversationView({ id, summary }: { id: string; summary: Convers
     return n
   }, [members, extra, me])
   const other = !isGroup ? members.find((m) => m.user_id !== me) : undefined
+  const otherId = other?.user_id ?? null
+  const otherProfile = other?.profile?.username ? profilePath({ username: other.profile.username, snap_id: null }) : null
+  const checkBlock = useCallback(() => {
+    if (!otherId) { setBlockState(null); return }
+    friendState(otherId).then((s) => setBlockState(s === 'blocked' || s === 'unavailable' ? s : null)).catch(() => {})
+  }, [otherId])
+  useEffect(() => { checkBlock() }, [checkBlock])
+  useEffect(() => subscribe((e) => { if (e.kind === 'friends') checkBlock() }), [subscribe, checkBlock])
   const title = conv ? (conv.kind === 'group' ? conv.title ?? 'Group' : personName(other?.profile) || summary?.other_name || 'Chat') : summary ? conversationName(summary) : ''
 
   // ---------------------------------------------------------------------------
@@ -422,10 +434,10 @@ export function ConversationView({ id, summary }: { id: string; summary: Convers
         {isGroup ? (
           conv?.avatar_path ? <MediaImage path={conv.avatar_path} alt="" className="h-10 w-10 shrink-0 rounded-full" /> : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-butter font-display text-lg">{title.slice(0, 1)}</span>
         ) : (
-          <span className="relative shrink-0">
+          <Link to={otherProfile ?? '#'} className={clsx('relative shrink-0', !otherProfile && 'pointer-events-none')} aria-label={`Open ${title}’s profile`}>
             <Avatar url={avatarUrl(other?.profile?.avatar_path)} name={title} size={40} />
             {isOnline(otherSeen) && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-paper bg-sage" aria-label="Online" />}
-          </span>
+          </Link>
         )}
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-lg font-semibold leading-tight" data-testid="conversation-title">{title}</h1>
@@ -449,7 +461,9 @@ export function ConversationView({ id, summary }: { id: string; summary: Convers
                 <Toggle checked={!!summary?.muted} onChange={async (v) => { try { await setMuted(id, v); refreshInbox() } catch (e) { toast('error', errorMessage(e)) } }}
                   label={<span className="inline-flex items-center gap-1.5"><BellRing className="h-4 w-4" /> Mute</span>} />
               </div>
+              {!isGroup && otherProfile && <Link to={otherProfile} className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-paper-2"><UserRound className="h-4 w-4" /> View profile</Link>}
               {!isGroup && <button type="button" className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-red hover:bg-paper-2" onClick={() => { setHeaderMenu(false); setConfirmClear(true) }}><Trash2 className="h-4 w-4" /> Clear history for me</button>}
+              {!isGroup && otherId && blockState !== 'blocked' && <button type="button" className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-red hover:bg-paper-2" onClick={() => { setHeaderMenu(false); setConfirmBlock(true) }}><Ban className="h-4 w-4" /> Block {title}</button>}
             </div>
           </Popover>
         </div>
@@ -507,6 +521,15 @@ export function ConversationView({ id, summary }: { id: string; summary: Convers
       </AnimatePresence>
 
       {/* composer */}
+      {blockState ? (
+        <div className="border-t border-line bg-paper-2 px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3 text-center text-sm text-ink-2" data-testid="chat-blocked">
+          {blockState === 'blocked' ? (
+            <>You blocked {title}. <button type="button" className="font-medium underline" onClick={async () => {
+              try { await unblockUser(otherId!); setBlockState(null); refreshFriends() } catch (e) { toast('error', errorMessage(e)) }
+            }}>Unblock</button> to send messages again.</>
+          ) : <>You can’t send messages in this chat.</>}
+        </div>
+      ) : (
       <div className="border-t border-line bg-paper/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 sm:px-4">
         {(replyTo || editing) && (
           <div className="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-xl border-l-4 border-red bg-card px-3 py-1.5 text-sm shadow-print">
@@ -556,6 +579,7 @@ export function ConversationView({ id, summary }: { id: string; summary: Convers
           </form>
         )}
       </div>
+      )}
 
       {/* modals */}
       <PolaroidComposer open={modal === 'polaroid'} onClose={() => setModal(null)} conversationId={id} replyTo={replyTo?.id} myName={myName} onSent={afterCreativeSend} />
@@ -596,6 +620,11 @@ export function ConversationView({ id, summary }: { id: string; summary: Convers
           if (!toDelete) return
           setDeleting(true)
           try { await deleteMessage(toDelete.id); await refetch([toDelete.id]); setToDelete(null) } catch (e) { toast('error', errorMessage(e)) } finally { setDeleting(false) }
+        }} />
+      <ConfirmModal open={confirmBlock} onClose={() => setConfirmBlock(false)} title={`Block ${title}?`} confirmLabel="Block"
+        body="Neither of you can send messages here while the block is on, and they can’t find you, see your profile or send you requests. They aren’t told. You can unblock them any time."
+        onConfirm={async () => {
+          try { await blockUser(otherId!); setConfirmBlock(false); setBlockState('blocked'); refreshFriends(); toast('success', `${title} is blocked`) } catch (e) { toast('error', errorMessage(e)) }
         }} />
       <ConfirmModal open={confirmClear} onClose={() => setConfirmClear(false)} title="Clear history for you?" confirmLabel="Clear"
         body="Everything so far disappears for you only. The other person keeps their copy."

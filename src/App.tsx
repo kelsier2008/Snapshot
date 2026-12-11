@@ -24,6 +24,9 @@ const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ defaul
 const MessagesPage = lazy(() => import('./pages/Messages').then((m) => ({ default: m.MessagesPage })))
 const JoinGroupPage = lazy(() => import('./pages/Messages').then((m) => ({ default: m.JoinGroupPage })))
 const MemoryWallPage = lazy(() => import('./pages/MemoryWall').then((m) => ({ default: m.MemoryWallPage })))
+const FriendsPage = lazy(() => import('./pages/Friends').then((m) => ({ default: m.FriendsPage })))
+const ProfilePage = lazy(() => import('./pages/Friends').then((m) => ({ default: m.ProfilePage })))
+const InvitePage = lazy(() => import('./pages/Friends').then((m) => ({ default: m.InvitePage })))
 const SharedViewPage = lazy(() => import('./pages/Shared').then((m) => ({ default: m.SharedViewPage })))
 
 const auth = (el: ReactNode) => <RequireAuth>{el}</RequireAuth>
@@ -68,6 +71,11 @@ export default function App() {
           <Route path="/messages/join/:code" element={auth(<JoinGroupPage />)} />
           <Route path="/messages/:id" element={auth(<MessagesPage />)} />
           <Route path="/messages/:id/wall" element={auth(<MemoryWallPage />)} />
+          <Route path="/friends" element={auth(<FriendsPage />)} />
+          <Route path="/friends/:tab" element={auth(<FriendsPage />)} />
+          <Route path="/u/:handle" element={auth(<ProfilePage />)} />
+          {/* invitation links open before signing in: the page itself offers sign-up / log-in */}
+          <Route path="/invite/:token" element={<InvitePage />} />
           <Route path="/settings" element={auth(<SettingsPage />)} />
           <Route path="/admin" element={auth(<AdminPage />)} />
           <Route path="*" element={<NotFoundPage />} />

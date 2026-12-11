@@ -112,7 +112,7 @@ export async function saveProject(input: SaveProjectInput): Promise<PhotoProject
   return { ...(data as PhotoProject), design: sanitizeDoc((data as PhotoProject).design) }
 }
 
-const PROJECT_LIST_COLS = 'id, owner_id, title, kind, theme_id, room_id, photo_count, export_path, thumb_path, is_favorite, created_at, updated_at'
+const PROJECT_LIST_COLS = 'id, owner_id, title, kind, theme_id, room_id, photo_count, export_path, thumb_path, is_favorite, on_profile, created_at, updated_at'
 
 export async function listProjects(opts: { page?: number; pageSize?: number; favorites?: boolean; kind?: ProjectKind | 'all' } = {}) {
   const pageSize = opts.pageSize ?? 24

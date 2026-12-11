@@ -2,38 +2,10 @@
  * The Message Booth, end to end, with real accounts talking to each other through the
  * local Supabase stack (auth, Postgres + RLS, storage, realtime).
  */
-import { execSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { expect, test, type Browser, type Page } from '@playwright/test'
-import { failOnPageErrors, makeJpeg, run, signUp } from './helpers'
+import { expect, test, type Page } from '@playwright/test'
+import { befriend, failOnPageErrors, makeJpeg, person, sql, viteEnv } from './helpers'
 
 failOnPageErrors()
-
-function viteEnv(name: string) {
-  if (process.env[name]) return process.env[name]!
-  const file = readFileSync(new URL('../.env.local', import.meta.url), 'utf8')
-  return file.match(new RegExp(`^${name}=(.*)$`, 'm'))?.[1].trim() ?? ''
-}
-
-/** Run SQL as the database owner on the local stack (used only to fast-forward a capsule's clock). */
-function sql(query: string) {
-  return execSync(`docker exec -i supabase_db_snaproom psql -U postgres -d postgres -v ON_ERROR_STOP=1 -tA`, { input: query, encoding: 'utf8' })
-}
-
-async function person(browser: Browser, name: string, tag: string) {
-  const context = await browser.newContext({ permissions: ['camera', 'microphone', 'clipboard-read', 'clipboard-write'] })
-  const page = await context.newPage()
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  const email = `${tag}-${run}@example.com`
-  await signUp(page, name, email)
-  const username = `${tag}_${run}`.slice(0, 24)
-  await page.goto('/settings')
-  await page.getByRole('textbox', { name: 'Username' }).fill(username)
-  await page.getByRole('button', { name: 'Save profile' }).click()
-  await expect(page.getByText('Profile saved')).toBeVisible()
-  return { context, page, username, email, name, errors }
-}
 
 async function startChatWith(page: Page, username: string) {
   await page.goto('/messages')
@@ -58,6 +30,7 @@ test.describe.configure({ mode: 'serial' })
 test('two people chat in real time: unread, receipts, typing, reactions, replies, edits, deletes, two devices', async ({ browser }) => {
   const ana = await person(browser, 'Ana Lumen', 'ana')
   const ben = await person(browser, 'Ben Okafor', 'ben')
+  await befriend(ana, ben) // new chats are for friends unless someone opens their messages to everyone
 
   const id = await startChatWith(ana.page, ben.username)
   await expect(ana.page.getByTestId('conversation-title')).toHaveText('Ben Okafor')
@@ -151,6 +124,7 @@ test('creative messages: photo reply, Polaroid with voice, voice note, sealed le
   test.setTimeout(180_000)
   const ana = await person(browser, 'Ana Lumen', 'ana2')
   const ben = await person(browser, 'Ben Okafor', 'ben2')
+  await befriend(ana, ben)
   const id = await startChatWith(ana.page, ben.username)
   await send(ana.page, 'what are you up to?')
   await ben.page.goto(`/messages/${id}`)
@@ -278,6 +252,7 @@ test('groups: invitations, invite links, roles, group strip, memory wall, daily 
   test.setTimeout(240_000)
   const ana = await person(browser, 'Ana Lumen', 'ana3')
   const ben = await person(browser, 'Ben Okafor', 'ben3')
+  await befriend(ana, ben)
   const cara = await person(browser, 'Cara Diaz', 'cara3')
 
   // J. Ana creates a group and invites Ben by username; Ben has to accept
@@ -429,6 +404,7 @@ test('privacy and calm defaults: discoverability, presence, notification prefere
   test.setTimeout(180_000)
   const ana = await person(browser, 'Ana Lumen', 'ana4')
   const ben = await person(browser, 'Ben Okafor', 'ben4')
+  await befriend(ana, ben)
   const cara = await person(browser, 'Cara Diaz', 'cara4')
 
   const id = await startChatWith(ana.page, ben.username)
@@ -436,14 +412,20 @@ test('privacy and calm defaults: discoverability, presence, notification prefere
 
   // Ben: no message notifications, not findable, not showing online
   await ben.page.goto('/settings#notifications')
-  for (const name of [/^New messages/, /^Let people find me by username/, /^Show when I’m online/]) {
-    const sw = ben.page.getByRole('switch', { name })
-    await expect(sw).toHaveAttribute('aria-checked', 'true')
-    await sw.click()
-    await expect(sw).toHaveAttribute('aria-checked', 'false')
+  const sw = ben.page.getByRole('switch', { name: /^New messages/ })
+  await expect(sw).toHaveAttribute('aria-checked', 'true')
+  await sw.click()
+  await expect(sw).toHaveAttribute('aria-checked', 'false')
+  const choice = (group: string, option: string) => ben.page.getByRole('group', { name: group }).getByRole('radio', { name: option, exact: true })
+  for (const [group, from, to] of [['Who can find me in search', 'Exact username or ID', 'Nobody'], ['Who sees when I’m online', 'Friends & people I chat with', 'Nobody']]) {
+    await expect(choice(group, from)).toHaveAttribute('aria-checked', 'true') // private-ish defaults
+    await choice(group, to).click()
+    await expect(choice(group, to)).toHaveAttribute('aria-checked', 'true')
   }
   await ben.page.reload()
   await expect(ben.page.getByRole('switch', { name: /^New messages/ })).toHaveAttribute('aria-checked', 'false')
+  await expect(choice('Who can find me in search', 'Nobody')).toHaveAttribute('aria-checked', 'true')
+  await expect(choice('Who sees when I’m online', 'Nobody')).toHaveAttribute('aria-checked', 'true')
 
   // the bell stays quiet for new messages, but the chat still shows as unread
   await ben.page.goto('/dashboard')
@@ -493,6 +475,7 @@ test('booth shortcut: make a strip in the booth and send it straight into the ch
   test.setTimeout(180_000)
   const ana = await person(browser, 'Ana Lumen', 'ana5')
   const ben = await person(browser, 'Ben Okafor', 'ben5')
+  await befriend(ana, ben)
   const id = await startChatWith(ana.page, ben.username)
   await ben.page.goto(`/messages/${id}`)
 

@@ -15,17 +15,21 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { useAuth } from './auth'
 import { heartbeat, listConversations, unreadNotificationCount, type ConversationSummary } from './messages'
+import { pendingRequestCount } from './friends'
 
 const HEARTBEAT_MS = 45_000
 const POLL_MS = 60_000
 
-type InboxListener = (e: { kind: 'inbox' | 'notification'; conversationId?: string }) => void
+type InboxListener = (e: { kind: 'inbox' | 'notification' | 'friends'; conversationId?: string }) => void
 
 interface MessagingState {
   conversations: ConversationSummary[] | null
   unreadChats: number
   unreadNotifications: number
+  /** Friend requests waiting for an answer. */
+  pendingRequests: number
   refresh: () => Promise<void>
+  refreshFriends: () => Promise<void>
   refreshNotifications: () => Promise<void>
   subscribe: (fn: InboxListener) => () => void
   /** The conversation open on screen (so its own messages don't count as unread). */
@@ -39,6 +43,7 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
   const uid = user?.id ?? null
   const [conversations, setConversations] = useState<ConversationSummary[] | null>(null)
   const [unreadNotifications, setUnreadNotifications] = useState(0)
+  const [pendingRequests, setPendingRequests] = useState(0)
   const listeners = useRef(new Set<InboxListener>())
   const active = useRef<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -51,6 +56,10 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
     if (!uid) return
     setUnreadNotifications(await unreadNotificationCount())
   }, [uid])
+  const refreshFriends = useCallback(async () => {
+    if (!uid) return
+    setPendingRequests(await pendingRequestCount().catch(() => 0))
+  }, [uid])
 
   // coalesce bursts of inbox events into one refetch
   const scheduleRefresh = useCallback(() => {
@@ -59,9 +68,9 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   useEffect(() => {
-    if (!uid) { setConversations(null); setUnreadNotifications(0); return }
+    if (!uid) { setConversations(null); setUnreadNotifications(0); setPendingRequests(0); return }
     let alive = true
-    refresh(); refreshNotifications()
+    refresh(); refreshNotifications(); refreshFriends()
     heartbeat().catch(() => {})
 
     const ch: RealtimeChannel = supabase.channel(`user:${uid}`, { config: { private: true } })
@@ -73,19 +82,27 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
       refreshNotifications()
       listeners.current.forEach((fn) => fn({ kind: 'notification' }))
     })
+    // a friendship, request, block or pin changed — on this device or another one
+    ch.on('broadcast', { event: 'friends' }, () => {
+      refreshFriends()
+      listeners.current.forEach((fn) => fn({ kind: 'friends' }))
+    })
     let wasDown = false
     ch.subscribe((status) => {
-      if (status === 'SUBSCRIBED' && wasDown) { refresh(); refreshNotifications() }
+      if (status === 'SUBSCRIBED' && wasDown) {
+        refresh(); refreshNotifications(); refreshFriends()
+        listeners.current.forEach((fn) => fn({ kind: 'friends' }))
+      }
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') wasDown = true
     })
 
     const beat = setInterval(() => { if (!document.hidden) heartbeat().catch(() => {}) }, HEARTBEAT_MS)
     // time capsules become visible by the database clock, without any event: poll gently
-    const poll = setInterval(() => { if (!document.hidden) { refresh(); refreshNotifications() } }, POLL_MS)
+    const poll = setInterval(() => { if (!document.hidden) { refresh(); refreshNotifications(); refreshFriends() } }, POLL_MS)
     const onVisible = () => {
       if (document.hidden || !alive) return
       heartbeat().catch(() => {})
-      refresh(); refreshNotifications()
+      refresh(); refreshNotifications(); refreshFriends()
     }
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('focus', onVisible)
@@ -96,7 +113,7 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('focus', onVisible)
       supabase.removeChannel(ch)
     }
-  }, [uid, refresh, refreshNotifications, scheduleRefresh])
+  }, [uid, refresh, refreshNotifications, refreshFriends, scheduleRefresh])
 
   // stable identities: consumers use these in effect dependencies
   const subscribe = useCallback((fn: InboxListener) => { listeners.current.add(fn); return () => { listeners.current.delete(fn) } }, [])
@@ -105,8 +122,8 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
   const value = useMemo<MessagingState>(() => {
     const list = conversations ?? []
     const unreadChats = list.filter((c) => c.id !== active.current && !c.muted && (c.my_status === 'invited' || c.unread_count > 0)).length
-    return { conversations, unreadChats, unreadNotifications, refresh, refreshNotifications, subscribe, setActiveConversation }
-  }, [conversations, unreadNotifications, refresh, refreshNotifications, subscribe, setActiveConversation])
+    return { conversations, unreadChats, unreadNotifications, pendingRequests, refresh, refreshNotifications, refreshFriends, subscribe, setActiveConversation }
+  }, [conversations, unreadNotifications, pendingRequests, refresh, refreshNotifications, refreshFriends, subscribe, setActiveConversation])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

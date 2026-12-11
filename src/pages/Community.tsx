@@ -156,7 +156,9 @@ export function CommunityTemplatePage() {
         <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight">{t.name}</h1>
         <div className="mt-3 flex items-center gap-2 text-sm text-ink-2">
           <Avatar url={avatarUrl(t.creator_avatar_path)} name={t.creator_name} size={28} />
-          <span>by <strong>{t.creator_name}</strong>{t.creator_username && <span className="text-ink-3"> @{t.creator_username}</span>}</span>
+          <span>by {t.creator_username
+            ? <Link to={`/u/${encodeURIComponent(t.creator_username)}`} className="font-semibold underline-offset-4 hover:underline" data-testid="template-creator">{t.creator_name}</Link>
+            : <strong>{t.creator_name}</strong>}{t.creator_username && <span className="text-ink-3"> @{t.creator_username}</span>}</span>
         </div>
         {t.description && <p className="mt-5 whitespace-pre-line text-[15px] text-ink-2">{t.description}</p>}
         <dl className="mt-6 grid grid-cols-3 gap-3 text-center">

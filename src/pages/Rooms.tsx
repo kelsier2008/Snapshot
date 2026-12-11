@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  Camera, Check, Copy, Crown, DoorOpen, Lock, LogOut, QrCode, RefreshCw, Share2, Trash2, Unlock, Upload, Users, UserMinus, X, Sparkles, Wifi,
+  Camera, Check, Copy, Crown, DoorOpen, Lock, LogOut, QrCode, RefreshCw, Share2, Trash2, Unlock, Upload, Users, UserMinus, X, Sparkles, Wifi, Heart, Mail,
 } from 'lucide-react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { Avatar, Button, ConfirmModal, EmptyState, Modal, PageHeader, Spinner, Toggle, timeAgo, useToast } from '../components/ui'
@@ -20,6 +20,9 @@ import { generateDesign, layoutsFor } from '../lib/layouts'
 import { draftStore } from '../lib/draft'
 import { MAX_PHOTOS, type AssetRef } from '../lib/design'
 import type { Room, RoomMember, RoomPhoto } from '../lib/types'
+import { InviteFriendsToRoomModal, useFriendEvents } from '../components/friends'
+import { myRoomInvitations, respondRoomInvitation, type RoomInvitation } from '../lib/friends'
+import { useMessaging } from '../lib/messaging'
 
 // ---------------------------------------------------------------------------
 // /rooms
@@ -32,6 +35,21 @@ export function RoomsPage() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<'create' | 'join' | null>(null)
   useEffect(() => { listMyRooms().then(setRooms).catch((e) => { toast('error', errorMessage(e)); setRooms([]) }) }, [toast])
+  const [invitations, setInvitations] = useState<RoomInvitation[]>([])
+  const [answering, setAnswering] = useState<string | null>(null)
+  const { refreshNotifications } = useMessaging()
+  const loadInvitations = useCallback(() => myRoomInvitations().then(setInvitations).catch(() => {}), [])
+  useEffect(() => { loadInvitations() }, [loadInvitations])
+  useFriendEvents(loadInvitations)
+  const answer = async (inv: RoomInvitation, accept: boolean) => {
+    setAnswering(inv.room_id)
+    try {
+      const room = await respondRoomInvitation(inv.room_id, accept)
+      refreshNotifications()
+      if (accept && room) navigate(`/rooms/${room}`)
+      else loadInvitations()
+    } catch (e) { toast('error', errorMessage(e)); loadInvitations() } finally { setAnswering(null) }
+  }
 
   const create = async (e: FormEvent) => {
     e.preventDefault()
@@ -49,6 +67,25 @@ export function RoomsPage() {
       <PageHeader eyebrow="Shared booth" title={<>One booth, <em className="font-normal">many cities</em></>}>
         Create a private room and invite friends wherever they are — Jaipur, Mumbai, Delhi or anywhere with internet. Everyone shoots from their own phone, and the photos land in one shared roll in real time.
       </PageHeader>
+
+      {invitations.length > 0 && (
+        <section className="mb-8" aria-labelledby="room-invitations-h">
+          <h2 id="room-invitations-h" className="mb-3 flex items-center gap-2 font-display text-xl font-semibold"><Mail className="h-5 w-5 text-red" /> Invitations from friends</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {invitations.map((inv) => (
+              <div key={inv.room_id} className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-butter bg-card p-4 shadow-print" data-testid="room-invitation">
+                <Avatar url={avatarUrl(inv.inviter_avatar)} name={inv.inviter_name} size={40} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-display text-lg font-semibold">{inv.room_name}</p>
+                  <p className="text-xs text-ink-3">{inv.inviter_name} invited you · {inv.member_count} member{inv.member_count === 1 ? '' : 's'} · {timeAgo(inv.created_at)}</p>
+                </div>
+                <Button size="sm" variant="primary" loading={answering === inv.room_id} onClick={() => answer(inv, true)}>Join</Button>
+                <Button size="sm" variant="ghost" disabled={answering === inv.room_id} onClick={() => answer(inv, false)} aria-label={`Decline the invitation to ${inv.room_name}`}>Decline</Button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2">
         <form onSubmit={create} className="rounded-3xl bg-booth p-6 text-paper shadow-lift booth-scope">
@@ -141,6 +178,7 @@ export function RoomPage() {
   const [camOpen, setCamOpen] = useState(false)
   const [uploading, setUploading] = useState(0)
   const [inviteOpen, setInviteOpen] = useState(false)
+  const [friendsOpen, setFriendsOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
@@ -264,6 +302,7 @@ export function RoomPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" onClick={() => setInviteOpen(true)}><Users className="h-4 w-4" /> Invite & members</Button>
+          {!room.is_locked && <Button variant="outline" onClick={() => setFriendsOpen(true)}><Heart className="h-4 w-4" /> Invite friends</Button>}
           {isOwner && <Button variant="outline" onClick={() => setShareOpen(true)}><QrCode className="h-4 w-4" /> Share gallery</Button>}
         </div>
       </div>
@@ -330,6 +369,7 @@ export function RoomPage() {
       <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; contribute(f) }} />
       <CameraCaptureModal open={camOpen} onClose={() => setCamOpen(false)} title={`Snap for “${room.name}”`} onCaptured={(img) => contribute([img.blob])} />
 
+      <InviteFriendsToRoomModal open={friendsOpen} onClose={() => setFriendsOpen(false)} roomId={room.id} roomName={room.name} memberIds={members.map((m) => m.user_id)} />
       <InviteModal open={inviteOpen} onClose={() => setInviteOpen(false)} room={room} setRoom={setRoom} members={members} online={online} isOwner={isOwner}
         meId={user?.id} onRemove={async (uid) => { await removeMember(room.id, uid); refreshMembers() }} />
       {isOwner && <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} target={{ type: 'room', id: room.id, title: room.name }} />}

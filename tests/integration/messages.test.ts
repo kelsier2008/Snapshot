@@ -26,6 +26,13 @@ async function makeUser(tag: string): Promise<U> {
   return { client, id: data.user!.id, username: p!.username }
 }
 const rid = () => crypto.randomUUID()
+// New accounts only accept chats from friends, so most conversations start with a friendship.
+async function befriend(a: U, b: U) {
+  const { data: req, error } = await a.client.rpc('send_friend_request', { p_user: b.id })
+  if (error) throw error
+  const { error: e2 } = await b.client.rpc('respond_friend_request', { p_request: req, p_accept: true })
+  if (e2) throw e2
+}
 
 async function upload(u: U, conv: string, blob: Blob = jpeg(), ext = 'jpg') {
   const path = `${conv}/${u.id}/${rid()}.${ext}`
@@ -54,6 +61,8 @@ let dm: string
 beforeAll(async () => {
   expect(ANON, 'SUPABASE_ANON_KEY env').not.toBe('')
   ;[A, B, C] = await Promise.all([makeUser('alice'), makeUser('bob'), makeUser('cara')])
+  await befriend(A, B)
+  await befriend(C, B)
   const { data: found } = await A.client.rpc('find_person', { p_username: '@' + B.username })
   expect(found).toHaveLength(1)
   const { data, error } = await A.client.rpc('start_direct', { p_user: found![0].id })
@@ -74,11 +83,16 @@ describe('finding people and starting chats', () => {
     expect((await A.client.rpc('start_direct', { p_user: B.id })).data).toBe(dm)
     expect((await B.client.rpc('start_direct', { p_user: A.id })).data).toBe(dm)
   })
-  it('people who turn off discoverability cannot be found or messaged by strangers', async () => {
-    await C.client.from('notification_prefs').upsert({ user_id: C.id, discoverable: false })
-    expect((await A.client.rpc('find_person', { p_username: C.username })).data).toEqual([])
-    expect((await A.client.rpc('start_direct', { p_user: C.id })).error).not.toBeNull()
-    await C.client.from('notification_prefs').upsert({ user_id: C.id, discoverable: true })
+  it('new chats follow the other person’s search and messaging settings', async () => {
+    const E = await makeUser('erin')
+    // by default only friends can start a chat
+    expect((await A.client.rpc('start_direct', { p_user: E.id })).error?.message).toMatch(/only accepts messages from friends/)
+    await E.client.from('user_privacy_settings').update({ discoverability: 'nobody', messaging_permission: 'nobody' }).eq('user_id', E.id)
+    expect((await A.client.rpc('find_person', { p_username: E.username })).data).toEqual([])
+    expect((await A.client.rpc('start_direct', { p_user: E.id })).error?.message).toMatch(/isn’t accepting|isn't accepting/)
+    await E.client.from('user_privacy_settings').update({ discoverability: 'username', messaging_permission: 'everyone' }).eq('user_id', E.id)
+    expect((await A.client.rpc('find_person', { p_username: E.username })).data).toHaveLength(1)
+    expect((await A.client.rpc('start_direct', { p_user: E.id })).error).toBeNull()
   })
   it('anonymous visitors get nothing', async () => {
     const v = anon()
@@ -473,6 +487,7 @@ describe('account deletion', () => {
   it('removes every photo and voice note the person uploaded, and their messages', async () => {
     const FN = process.env.SNAPROOM_FUNCTIONS_URL ?? `${URL}/functions/v1`
     const D = await makeUser('dora')
+    await befriend(D, A)
     const conv = (await D.client.rpc('start_direct', { p_user: A.id })).data as string
     const p = await sendPhoto(D, conv, { caption: 'bye' })
     expect(await canSign(A, p.path)).toBe(true)

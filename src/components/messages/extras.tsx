@@ -127,6 +127,7 @@ export function StreakChip({ count, lastDay }: { count: number; lastDay: string 
 // ---------------------------------------------------------------------------
 const KIND_LABEL: Record<AppNotification['kind'], string> = {
   message: 'Message', group_invite: 'Group invitation', photo_reply: 'Photo reply', letter: 'Letter', capsule: 'Time capsule', memory: 'Memory wall',
+  friend_request: 'Friend request', friend_accepted: 'New friend', invite_join: 'Invitation link', room_invite: 'Shared booth',
 }
 
 export function NotificationBell() {
@@ -149,6 +150,9 @@ export function NotificationBell() {
   const go = async (n: AppNotification) => {
     setOpen(false)
     if (!n.read_at) { await markNotificationsRead([n.id]).catch(() => {}); refreshNotifications() }
+    if (n.kind === 'friend_request' || n.kind === 'invite_join') return navigate('/friends/requests')
+    if (n.kind === 'friend_accepted') return navigate(n.actor?.username ? `/u/${encodeURIComponent(n.actor.username)}` : '/friends')
+    if (n.kind === 'room_invite') return navigate('/rooms')
     if (!n.conversation_id) return
     if (n.kind === 'memory') navigate(`/messages/${n.conversation_id}/wall`)
     else navigate(`/messages/${n.conversation_id}${n.message_id ? `?m=${n.message_id}` : ''}`)

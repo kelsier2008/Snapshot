@@ -189,11 +189,14 @@ export interface DailyAnswer {
 }
 
 export type NotificationKind = 'message' | 'group_invite' | 'photo_reply' | 'letter' | 'capsule' | 'memory'
+  | 'friend_request' | 'friend_accepted' | 'invite_join' | 'room_invite'
 export interface AppNotification {
   id: string
   kind: NotificationKind
   conversation_id: string | null
   message_id: string | null
+  /** Friend request or shared booth this notification is about. */
+  entity_id: string | null
   actor_id: string | null
   count: number
   preview: string
@@ -209,10 +212,14 @@ export interface NotificationPrefs {
   letters: boolean
   capsules: boolean
   memories: boolean
-  discoverable: boolean
+  friend_requests: boolean
+  friend_accepted: boolean
+  invite_joins: boolean
+  room_invites: boolean
 }
 export const DEFAULT_PREFS: NotificationPrefs = {
-  messages: true, group_invites: true, photo_replies: true, letters: true, capsules: true, memories: true, discoverable: true,
+  messages: true, group_invites: true, photo_replies: true, letters: true, capsules: true, memories: true,
+  friend_requests: true, friend_accepted: true, invite_joins: true, room_invites: true,
 }
 
 // ---------------------------------------------------------------------------
@@ -827,7 +834,7 @@ export async function lastSeen(userIds: string[]): Promise<Record<string, string
 // ---------------------------------------------------------------------------
 export async function listNotifications(limit = 40): Promise<AppNotification[]> {
   const { data, error } = await supabase.from('notifications')
-    .select('id, kind, conversation_id, message_id, actor_id, count, preview, visible_at, read_at, actor:profiles!notifications_actor_id_fkey(id, username, display_name, avatar_path)')
+    .select('id, kind, conversation_id, message_id, entity_id, actor_id, count, preview, visible_at, read_at, actor:profiles!notifications_actor_id_fkey(id, username, display_name, avatar_path)')
     .order('visible_at', { ascending: false }).limit(limit)
   if (error) fail(error)
   return (data ?? []) as unknown as AppNotification[]

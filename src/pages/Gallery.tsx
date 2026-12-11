@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { Camera, Copy, Download, Heart, Image as ImageIcon, LayoutTemplate, MoreHorizontal, Pencil, QrCode, Sparkles, Trash2, Users, Globe, Link2, Ban, ExternalLink } from 'lucide-react'
+import { Camera, Copy, Download, Heart, Image as ImageIcon, LayoutTemplate, MoreHorizontal, Pencil, QrCode, Sparkles, Trash2, Users, Globe, Link2, Ban, ExternalLink, Send, UserRound, EyeOff } from 'lucide-react'
 import {
   Button, ButtonLink, ConfirmModal, EmptyState, Modal, PageHeader, Segmented, Spinner, timeAgo, useToast,
 } from '../components/ui'
@@ -18,6 +18,8 @@ import type { CommunityTemplate, CustomTemplate, PhotoProject, PhotoRow, Room, S
 import { TemplatePreviewImg } from './EditorPages'
 import { CommunityCard } from './Community'
 import { PublishDialog } from '../components/PublishDialog'
+import { SendToFriendModal } from '../components/friends'
+import { setOnProfile } from '../lib/friends'
 
 type ProjectItem = Omit<PhotoProject, 'design'>
 
@@ -159,6 +161,14 @@ function CreationsTab() {
   const [sharing, setSharing] = useState<ProjectItem | null>(null)
   const [renaming, setRenaming] = useState<ProjectItem | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
+  const [sendTo, setSendTo] = useState<ProjectItem | null>(null)
+  const toggleProfile = async (p: ProjectItem) => {
+    if (!p.export_path) return toast('info', 'Open this creation and save it first')
+    const on = !p.on_profile
+    patch(p.id, { on_profile: on })
+    try { await setOnProfile(p.id, on); toast('success', on ? 'Shown on your profile' : 'Removed from your profile') }
+    catch (e) { patch(p.id, { on_profile: !on }); toast('error', errorMessage(e)) }
+  }
 
   const load = useCallback(async (p: number, reset: boolean) => {
     setLoading(true)
@@ -196,6 +206,7 @@ function CreationsTab() {
                 className="absolute right-2 top-2 rounded-full bg-card/90 p-2 shadow-print">
                 <Heart className={clsx('h-4 w-4', p.is_favorite ? 'fill-red text-red' : 'text-ink-3')} />
               </button>
+              {p.on_profile && <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-butter px-2 py-1 text-[11px] font-medium shadow-print" title="Visible on your profile"><UserRound className="h-3 w-3" /> On profile</span>}
               <div className="mt-3 flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="truncate font-medium">{p.title}</h3>
@@ -204,9 +215,11 @@ function CreationsTab() {
                 <div className="relative">
                   <button className="rounded-full p-1.5 hover:bg-ink/5" aria-label="More" onClick={() => setMenu(menu === p.id ? null : p.id)}><MoreHorizontal className="h-4 w-4" /></button>
                   {menu === p.id && (
-                    <div className="absolute right-0 z-20 mt-1 w-48 rounded-2xl border border-line bg-card p-1.5 shadow-lift" onMouseLeave={() => setMenu(null)}>
+                    <div className="absolute right-0 z-20 mt-1 w-56 rounded-2xl border border-line bg-card p-1.5 shadow-lift" onMouseLeave={() => setMenu(null)}>
                       {[
                         { icon: Pencil, label: 'Edit', run: () => navigate(`/edit/${p.id}`) },
+                        { icon: Send, label: 'Send to a friend', run: () => (p.export_path ? setSendTo(p) : toast('info', 'Open this creation and save it first')) },
+                        { icon: p.on_profile ? EyeOff : UserRound, label: p.on_profile ? 'Hide from my profile' : 'Show on my profile', run: () => toggleProfile(p) },
                         { icon: QrCode, label: 'Share via QR', run: () => setSharing(p) },
                         { icon: Download, label: 'Download PNG', run: () => p.export_path && downloadPath('exports', p.export_path, `${safeFilename(p.title)}.png`) },
                         { icon: Pencil, label: 'Rename', run: () => setRenaming(p) },
@@ -237,6 +250,7 @@ function CreationsTab() {
           catch (e) { toast('error', errorMessage(e)) } finally { setDeleting(false); setToDelete(null) }
         }} />
       {sharing && <ShareDialog open onClose={() => setSharing(null)} target={{ type: 'project', id: sharing.id, title: sharing.title }} />}
+      <SendToFriendModal open={!!sendTo} onClose={() => setSendTo(null)} project={sendTo} />
       <RenameModal item={renaming} onClose={() => setRenaming(null)} onSave={async (title) => { await updateProject(renaming!.id, { title }); patch(renaming!.id, { title }) }} />
     </>
   )
