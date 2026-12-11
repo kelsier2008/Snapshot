@@ -13,6 +13,12 @@ const bell = async (page: Page) => {
 }
 const card = (scope: Page | Locator, name: string) => scope.getByTestId('person-card').filter({ hasText: name })
 const choice = (page: Page, group: string, option: string) => page.getByRole('group', { name: group }).getByRole('radio', { name: option, exact: true })
+/** Pick a privacy option in Settings and wait until the server has it (the switch itself flips at once). */
+const setChoice = async (page: Page, group: string, option: string) => {
+  await choice(page, group, option).click()
+  await expect(choice(page, group, option)).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByText('Saved', { exact: true }).last()).toBeVisible()
+}
 const profileId = async (page: Page, handle: string) => {
   const r = await rpc(page, 'get_profile', { p_handle: handle })
   return (r.data as { id: string }[])[0].id
@@ -45,8 +51,7 @@ test('find people, send, cancel, decline and accept requests, then message a fri
   await search.fill('Okafor')
   await expect(ana.page.getByText('No one found')).toBeVisible()
   await cara.page.goto('/settings#privacy')
-  await choice(cara.page, 'Who can find me in search', 'Everyone').click()
-  await expect(choice(cara.page, 'Who can find me in search', 'Everyone')).toHaveAttribute('aria-checked', 'true')
+  await setChoice(cara.page, 'Who can find me in search', 'Everyone')
   await search.fill('Diaz')
   await expect(card(results, `@${cara.username}`)).toBeVisible() // earlier runs' Caras may appear too
 
@@ -140,8 +145,7 @@ test('find people, send, cancel, decline and accept requests, then message a fri
   await cara.page.keyboard.press('Escape')
   // Ben opens his messages to everyone: now Cara can start a chat
   await ben.page.goto('/settings#privacy')
-  await choice(ben.page, 'Who can message me', 'Everyone').click()
-  await expect(choice(ben.page, 'Who can message me', 'Everyone')).toHaveAttribute('aria-checked', 'true')
+  await setChoice(ben.page, 'Who can message me', 'Everyone')
   await cara.page.getByRole('button', { name: 'New conversation' }).first().click()
   await cara.page.getByRole('textbox', { name: 'Username' }).fill(ben.username)
   await cara.page.getByRole('button', { name: 'Find' }).click()
@@ -157,8 +161,7 @@ test('personal invitation links: logged out, sign up, request, already friends, 
   const ben = await person(browser, 'Ben Okafor', 'iben')
   // Ana hides from search entirely: her link still works
   await ana.page.goto('/settings#privacy')
-  await choice(ana.page, 'Who can find me in search', 'Nobody').click()
-  await expect(choice(ana.page, 'Who can find me in search', 'Nobody')).toHaveAttribute('aria-checked', 'true')
+  await setChoice(ana.page, 'Who can find me in search', 'Nobody')
 
   await ana.page.goto('/friends/invite')
   await ana.page.getByRole('button', { name: 'Create my invitation link' }).click()
@@ -331,6 +334,7 @@ test('friends across SNAPROOM: favourites, shared booth invitations, activity an
   await ben.page.goto('/friends/activity')
   await ben.page.getByRole('switch', { name: /Share my activity with friends/ }).click()
   await expect(ben.page.getByRole('switch', { name: /Share my activity with friends/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(ben.page.getByText('Friends can now see your activity')).toBeVisible() // saved before we leave the page
   await ben.page.goto('/rooms')
   await ben.page.getByPlaceholder(/Name it/).fill(`Goa trip ${run}`)
   await ben.page.getByRole('button', { name: 'Create' }).click()

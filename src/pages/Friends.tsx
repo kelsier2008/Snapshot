@@ -547,7 +547,11 @@ function ActivityTab() {
         {sharing !== null && (
           <Toggle checked={sharing} label="Share my activity with friends"
             hint="Friends see when you make strips, publish templates, add creations to your profile or start a shared booth. Never your photos, chats or private projects."
-            onChange={async (v) => { setSharing(v); try { await savePrivacy({ activity_visibility: v ? 'friends' : 'nobody' }) } catch (e) { setSharing(!v); toast('error', errorMessage(e)) } }} />
+            onChange={async (v) => {
+              setSharing(v)
+              try { await savePrivacy({ activity_visibility: v ? 'friends' : 'nobody' }); toast('success', v ? 'Friends can now see your activity' : 'Your activity is private') }
+              catch (e) { setSharing(!v); toast('error', errorMessage(e)) }
+            }} />
         )}
       </aside>
     </div>
