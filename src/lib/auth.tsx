@@ -9,6 +9,8 @@ interface AuthState {
   profile: Profile | null
   loading: boolean
   recovering: boolean
+  /** True after this tab chose to log out, until someone signs in again (an expired session leaves it false). */
+  signedOut: boolean
   refreshProfile: () => Promise<void>
   signOut: () => Promise<void>
 }
@@ -20,6 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
   const [recovering, setRecovering] = useState(false)
+  const [signedOut, setSignedOut] = useState(false)
 
   const loadProfile = useCallback(async (userId: string | undefined) => {
     if (!userId) return setProfile(null)
@@ -38,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
       if (event === 'PASSWORD_RECOVERY') setRecovering(true)
       setSession(next)
+      if (next) setSignedOut(false)
       // defer DB calls out of the auth callback (supabase-js recommendation)
       setTimeout(() => loadProfile(next?.user.id), 0)
     })
@@ -54,13 +58,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       loading,
       recovering,
+      signedOut,
       refreshProfile: () => loadProfile(session?.user.id),
       signOut: async () => {
+        // set first, so pages behind RequireAuth go home instead of asking to log in again
+        setSignedOut(true)
         await supabase.auth.signOut()
         setProfile(null)
       },
     }),
-    [session, profile, loading, recovering, loadProfile],
+    [session, profile, loading, recovering, signedOut, loadProfile],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

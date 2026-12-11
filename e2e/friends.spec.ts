@@ -48,7 +48,7 @@ test('find people, send, cancel, decline and accept requests, then message a fri
   await choice(cara.page, 'Who can find me in search', 'Everyone').click()
   await expect(choice(cara.page, 'Who can find me in search', 'Everyone')).toHaveAttribute('aria-checked', 'true')
   await search.fill('Diaz')
-  await expect(card(results, 'Cara Diaz')).toBeVisible()
+  await expect(card(results, `@${cara.username}`)).toBeVisible() // earlier runs' Caras may appear too
 
   // 2. Ana sends Ben a request; the button changes straight away
   await search.fill(ben.username)
@@ -217,13 +217,15 @@ test('personal invitation links: logged out, sign up, request, already friends, 
   await expect(stranger.getByTestId('invite-status')).toContainText('This invitation was turned off')
   await expect(stranger.locator('body')).not.toContainText('Ana Lumen')
 
-  // expired: a fresh link whose time ran out
-  await ana.page.getByRole('button', { name: /^(Create my invitation link|New link)$/ }).click()
-  const second = new URL(await ana.page.getByTestId('invite-url').inputValue()).pathname
-  const token = second.split('/').pop()!
-  sql(`update public.friend_invites set expires_at = now() - interval '1 second' where token_hash = public.hash_invite_token('${token}');`)
-  await stranger.goto(second)
-  await expect(stranger.getByTestId('invite-status')).toContainText('This invitation has expired')
+  // expired: a fresh link whose time ran out (needs the local database to move the clock)
+  if (!process.env.E2E_BASE_URL) {
+    await ana.page.getByRole('button', { name: /^(Create my invitation link|New link)$/ }).click()
+    const second = new URL(await ana.page.getByTestId('invite-url').inputValue()).pathname
+    const token = second.split('/').pop()!
+    sql(`update public.friend_invites set expires_at = now() - interval '1 second' where token_hash = public.hash_invite_token('${token}');`)
+    await stranger.goto(second)
+    await expect(stranger.getByTestId('invite-status')).toContainText('This invitation has expired')
+  }
 
   // a made-up token reveals nothing
   await stranger.goto('/invite/not-a-real-token-at-all-123456')

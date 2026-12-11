@@ -634,7 +634,7 @@ export async function deleteAccount() {
   })
   const body = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(body.error ?? 'Could not delete account')
-  await supabase.auth.signOut()
+  // the caller signs out through useAuth().signOut, which also sends the page home
 }
 
 export async function storageStats() {

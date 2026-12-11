@@ -2,7 +2,8 @@ import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
-export const run = Date.now().toString(36)
+/** Unique per run; set E2E_RUN to know the test accounts' emails in advance (e.g. to delete them after a live run). */
+export const run = process.env.E2E_RUN || Date.now().toString(36)
 export const PASSWORD = 'booth-pass-123'
 export const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324'
 

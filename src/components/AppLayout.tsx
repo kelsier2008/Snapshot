@@ -106,9 +106,10 @@ export function AppLayout() {
 }
 
 export function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth()
+  const { user, loading, signedOut } = useAuth()
   const loc = useLocation()
   if (loading) return <Spinner label="Loading" />
-  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />
+  // someone who just logged out goes home; anyone else is asked to log in and comes back here
+  if (!user) return <Navigate to={signedOut ? '/' : `/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />
   return <>{children}</>
 }
