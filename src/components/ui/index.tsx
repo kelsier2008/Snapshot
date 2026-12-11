@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import clsx from 'clsx'
 import { X, Check, AlertCircle, Loader2 } from 'lucide-react'
@@ -84,6 +84,7 @@ export function Logo({ className, light }: { className?: string; light?: boolean
 // ---------------------------------------------------------------------------
 export function Modal({ open, onClose, title, children, wide, dark }: { open: boolean; onClose: () => void; title?: ReactNode; children: ReactNode; wide?: boolean; dark?: boolean }) {
   const panel = useRef<HTMLDivElement>(null)
+  const titleId = useId()
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -104,6 +105,7 @@ export function Modal({ open, onClose, title, children, wide, dark }: { open: bo
             ref={panel}
             role="dialog"
             aria-modal="true"
+            aria-labelledby={title ? titleId : undefined}
             initial={{ y: 30, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 20, opacity: 0 }}
@@ -115,7 +117,7 @@ export function Modal({ open, onClose, title, children, wide, dark }: { open: bo
             )}
           >
             <div className="mb-4 flex items-start justify-between gap-4">
-              {title ? <h2 className="font-display text-2xl font-semibold leading-tight">{title}</h2> : <span />}
+              {title ? <h2 id={titleId} className="font-display text-2xl font-semibold leading-tight">{title}</h2> : <span />}
               <button onClick={onClose} aria-label="Close" className={clsx('-mr-2 -mt-1 rounded-full p-2 transition', dark ? 'hover:bg-paper/10' : 'hover:bg-ink/5')}>
                 <X className="h-5 w-5" />
               </button>

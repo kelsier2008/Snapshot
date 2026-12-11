@@ -1,10 +1,11 @@
-import { draftStore } from '../../lib/draft'
+import { draftChatTarget, draftStore } from '../../lib/draft'
+import { sendPhotos } from '../../lib/messages'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import {
   ArrowLeft, Undo2, Redo2, Save, Download, QrCode, LayoutTemplate, Image as ImageIcon, Type, PenLine, Sticker as StickerIcon,
-  Brush, PaintBucket, X, ChevronDown, Printer, Upload, Camera, Globe, Check,
+  Brush, PaintBucket, X, ChevronDown, Printer, Upload, Camera, Globe, Check, Send,
 } from 'lucide-react'
 import { DesignCanvas, type DesignCanvasHandle } from './DesignCanvas'
 import { useDesign } from './useDesign'
@@ -249,6 +250,24 @@ export function Editor(props: EditorProps) {
 
   const doSave = () => (mode === 'template' ? saveAsTemplate(title, false) : saveCreation())
 
+  // opened from a chat ("Booth" in the Message Booth): offer to send the result straight back
+  const [chatTarget] = useState(() => (mode === 'project' ? draftChatTarget.get() : null))
+  const [sendingChat, setSendingChat] = useState(false)
+  const sendToChat = async () => {
+    if (!chatTarget || !requireAccount()) return
+    if (emptySlots > 0 && !window.confirm(`${emptySlots} photo frame${emptySlots > 1 ? 's are' : ' is'} still empty. Send anyway?`)) return
+    setSendingChat(true)
+    try {
+      setSelectedId(null)
+      const full = await renderFull(Math.min(2000, exportWidth))
+      await sendPhotos(chatTarget.conversationId, [full], { caption: title.trim().slice(0, 200), look: 'booth' })
+      draftChatTarget.clear()
+      d.markClean()
+      toast('success', `Sent to ${chatTarget.name}`)
+      navigate(`/messages/${chatTarget.conversationId}`)
+    } catch (e) { toast('error', errorMessage(e)) } finally { setSendingChat(false) }
+  }
+
   const addFrame = () => {
     const el = newFrame(doc)
     addElement(el)
@@ -279,6 +298,11 @@ export function Editor(props: EditorProps) {
           <button onClick={undo} disabled={!d.canUndo} className="rounded-full p-2 hover:bg-ink/5 disabled:opacity-30" aria-label="Undo"><Undo2 className="h-5 w-5" /></button>
           <button onClick={redo} disabled={!d.canRedo} className="rounded-full p-2 hover:bg-ink/5 disabled:opacity-30" aria-label="Redo"><Redo2 className="h-5 w-5" /></button>
         </div>
+        {chatTarget && (
+          <Button variant="ink" size="sm" loading={sendingChat} onClick={sendToChat} title={`Send this to ${chatTarget.name}`} aria-label={`Send this to ${chatTarget.name}`}>
+            <Send className="h-4 w-4" /><span className="hidden md:inline">Send to {chatTarget.name.length > 14 ? 'chat' : chatTarget.name}</span>
+          </Button>
+        )}
         <div className="relative">
           <Button variant="ghost" size="sm" data-menu-trigger aria-haspopup="menu" aria-expanded={menu === 'download'} onClick={() => setMenu(menu === 'download' ? null : 'download')} aria-label="Download"><Download className="h-4 w-4" /><span className="hidden md:inline">Download</span></Button>
           {menu === 'download' && (

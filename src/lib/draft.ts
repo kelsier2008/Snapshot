@@ -20,3 +20,14 @@ export const draftStore = {
   get() { return current },
   clear() { current = null },
 }
+
+/**
+ * "Make a strip for this chat": set when the photo booth is opened from a conversation,
+ * so the editor can offer to send the finished design straight back there.
+ */
+let chatTarget: { conversationId: string; name: string } | null = null
+export const draftChatTarget = {
+  set(t: { conversationId: string; name: string }) { chatTarget = t },
+  get() { return chatTarget },
+  clear() { chatTarget = null },
+}

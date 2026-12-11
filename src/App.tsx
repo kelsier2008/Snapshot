@@ -21,6 +21,9 @@ const CommunityPage = lazy(() => import('./pages/Community').then((m) => ({ defa
 const CommunityTemplatePage = lazy(() => import('./pages/Community').then((m) => ({ default: m.CommunityTemplatePage })))
 const AdminPage = lazy(() => import('./pages/Community').then((m) => ({ default: m.AdminPage })))
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })))
+const MessagesPage = lazy(() => import('./pages/Messages').then((m) => ({ default: m.MessagesPage })))
+const JoinGroupPage = lazy(() => import('./pages/Messages').then((m) => ({ default: m.JoinGroupPage })))
+const MemoryWallPage = lazy(() => import('./pages/MemoryWall').then((m) => ({ default: m.MemoryWallPage })))
 const SharedViewPage = lazy(() => import('./pages/Shared').then((m) => ({ default: m.SharedViewPage })))
 
 const auth = (el: ReactNode) => <RequireAuth>{el}</RequireAuth>
@@ -61,6 +64,10 @@ export default function App() {
           <Route path="/rooms" element={auth(<RoomsPage />)} />
           <Route path="/rooms/:id" element={auth(<RoomPage />)} />
           <Route path="/join/:code" element={auth(<JoinRoomPage />)} />
+          <Route path="/messages" element={auth(<MessagesPage />)} />
+          <Route path="/messages/join/:code" element={auth(<JoinGroupPage />)} />
+          <Route path="/messages/:id" element={auth(<MessagesPage />)} />
+          <Route path="/messages/:id/wall" element={auth(<MemoryWallPage />)} />
           <Route path="/settings" element={auth(<SettingsPage />)} />
           <Route path="/admin" element={auth(<AdminPage />)} />
           <Route path="*" element={<NotFoundPage />} />

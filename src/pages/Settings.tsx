@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Camera, LogOut, Trash2, Link2, HardDrive, ShieldCheck } from 'lucide-react'
-import { Avatar, Button, ButtonLink, ConfirmModal, Modal, PageHeader, useToast } from '../components/ui'
+import { Camera, LogOut, Trash2, Link2, HardDrive, ShieldCheck, Bell } from 'lucide-react'
+import { Avatar, Button, ButtonLink, ConfirmModal, Modal, PageHeader, Toggle, useToast } from '../components/ui'
 import { avatarUrl, deleteAccount, deleteUnusedPhotos, storageStats, uploadAvatar } from '../lib/api'
 import { forgetEmail } from '../lib/remember'
+import {
+  DEFAULT_PREFS, deleteOrphanMessageMedia, getNotificationPrefs, myPresenceSharing, saveNotificationPrefs, setPresenceSharing,
+  type NotificationPrefs,
+} from '../lib/messages'
 import { supabase, errorMessage } from '../lib/supabase'
 import { useAuth, displayName } from '../lib/auth'
 
@@ -13,6 +17,48 @@ function Card({ title, icon, children }: { title: string; icon?: ReactNode; chil
       <h2 className="mb-5 flex items-center gap-2 font-display text-xl font-semibold">{icon}{title}</h2>
       {children}
     </section>
+  )
+}
+
+const PREF_ROWS: { key: keyof NotificationPrefs; label: string; hint: string }[] = [
+  { key: 'messages', label: 'New messages', hint: 'Chatter in one conversation collapses into a single notification.' },
+  { key: 'photo_replies', label: 'Photo replies', hint: 'Someone answers your message with a photo.' },
+  { key: 'letters', label: 'Letters', hint: 'A sealed letter arrives for you.' },
+  { key: 'capsules', label: 'Time capsules', hint: 'Told once, when a capsule unlocks.' },
+  { key: 'group_invites', label: 'Group invitations', hint: 'Someone invites you to a group.' },
+  { key: 'memories', label: 'Memory wall', hint: 'Photos added to or pinned on a shared wall.' },
+]
+
+/** Message Booth notifications and privacy. */
+function MessagingSettings() {
+  const toast = useToast()
+  const [prefs, setPrefs] = useState<NotificationPrefs | null>(null)
+  const [presence, setPresence] = useState(true)
+  useEffect(() => {
+    getNotificationPrefs().then(setPrefs).catch(() => setPrefs(DEFAULT_PREFS))
+    myPresenceSharing().then(setPresence).catch(() => {})
+  }, [])
+  const update = async (patch: Partial<NotificationPrefs>) => {
+    if (!prefs) return
+    const next = { ...prefs, ...patch }
+    setPrefs(next)
+    try { await saveNotificationPrefs(next) } catch (e) { setPrefs(prefs); toast('error', errorMessage(e)) }
+  }
+  return (
+    <Card title="Messages & notifications" icon={<Bell className="h-5 w-5" />}>
+      <div id="notifications" className="scroll-mt-24 space-y-3">
+        <p className="label-mono">Notify me about</p>
+        {prefs && PREF_ROWS.map((r) => <Toggle key={r.key} checked={prefs[r.key]} onChange={(v) => update({ [r.key]: v })} label={r.label} hint={r.hint} />)}
+        <p className="pt-1 text-xs text-ink-3">You can also mute a single conversation from its menu. Photo streaks never send reminders.</p>
+      </div>
+      <div className="mt-6 space-y-3 border-t border-line pt-5">
+        <p className="label-mono">Privacy</p>
+        {prefs && <Toggle checked={prefs.discoverable} onChange={(v) => update({ discoverable: v })} label="Let people find me by username"
+          hint="When off, only people who already share a chat or a room with you can start a conversation or invite you." />}
+        <Toggle checked={presence} onChange={async (v) => { setPresence(v); try { await setPresenceSharing(v) } catch (e) { setPresence(!v); toast('error', errorMessage(e)) } }}
+          label="Show when I’m online" hint="When off, nobody sees your online status or when you were last seen." />
+      </div>
+    </Card>
   )
 }
 
@@ -125,12 +171,15 @@ export function SettingsPage() {
           </div>
         </Card>
 
+        <MessagingSettings />
+
         <Card title="Privacy" icon={<ShieldCheck className="h-5 w-5 text-sage" />}>
           <ul className="space-y-2 text-[15px] text-ink-2">
             <li>• Your photos, creations and templates are private. Only you can see them.</li>
             <li>• Camera shots stay on your device until you choose to save them.</li>
             <li>• Share links never expose storage addresses, and you can turn them off at any time.</li>
             <li>• Shared booth photos are visible only to members of that room.</li>
+            <li>• Messages, voice notes and memory walls are visible only to the people in that conversation.</li>
           </ul>
           <div className="mt-5"><ButtonLink to="/gallery?tab=links" variant="outline" size="sm"><Link2 className="h-4 w-4" /> Manage share links{stats ? ` (${stats.links} active)` : ''}</ButtonLink></div>
         </Card>
@@ -148,16 +197,19 @@ export function SettingsPage() {
 
         <section className="rounded-3xl border border-red/30 p-6 sm:p-8">
           <h2 className="font-display text-xl font-semibold text-red-deep">Delete account</h2>
-          <p className="mt-2 text-[15px] text-ink-2">Permanently deletes your profile, photos, creations, templates, published community templates, rooms you own and share links. This cannot be undone.</p>
+          <p className="mt-2 text-[15px] text-ink-2">Permanently deletes your profile, photos, creations, templates, published community templates, rooms you own, share links, and every message, voice note and photo you sent in the Message Booth. This cannot be undone.</p>
           <Button className="mt-5" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 className="h-4 w-4" /> Delete my account</Button>
         </section>
       </div>
 
       <ConfirmModal open={cleanOpen} onClose={() => setCleanOpen(false)} loading={cleanBusy} title="Remove unused photos?" confirmLabel="Remove"
-        body="Deletes saved photos that are not part of any creation or template background."
+        body="Deletes saved photos that are not part of any creation or template background, and chat uploads that no message or memory uses any more."
         onConfirm={async () => {
           setCleanBusy(true)
-          try { const n = await deleteUnusedPhotos(); toast('success', n ? `Removed ${n} photo${n === 1 ? '' : 's'}` : 'Nothing to remove'); setStats(await storageStats()) }
+          try {
+            const n = (await deleteUnusedPhotos()) + (await deleteOrphanMessageMedia())
+            toast('success', n ? `Removed ${n} file${n === 1 ? '' : 's'}` : 'Nothing to remove'); setStats(await storageStats())
+          }
           catch (e) { toast('error', errorMessage(e)) } finally { setCleanBusy(false); setCleanOpen(false) }
         }} />
       <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete your account">

@@ -267,6 +267,9 @@ export function createHandlers(cfg) {
       for (const r of owned ?? []) await removeObjects('room-photos', await listAll('room-photos', r.id))
       const memberships = await rest(`room_members?user_id=eq.${user.id}&select=room_id`)
       for (const m of memberships ?? []) await removeObjects('room-photos', await listAll('room-photos', `${m.room_id}/${user.id}`))
+      // Message Booth: every photo, voice note and group picture this person uploaded
+      const media = await rest('rpc/user_message_media', { method: 'POST', body: JSON.stringify({ p_user: user.id }) })
+      await removeObjects('message-media', (media ?? []).filter((p) => typeof p === 'string'))
       await deleteAuthUser(user.id)
     } catch (e) {
       console.error('delete-account failed', e)

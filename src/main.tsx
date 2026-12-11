@@ -5,15 +5,18 @@ import './lib/fonts'
 import './index.css'
 import App from './App'
 import { AuthProvider } from './lib/auth'
+import { MessagingProvider } from './lib/messaging'
 import { ToastProvider } from './components/ui'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <ToastProvider>
-          <App />
-        </ToastProvider>
+        <MessagingProvider>
+          <ToastProvider>
+            <App />
+          </ToastProvider>
+        </MessagingProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

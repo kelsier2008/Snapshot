@@ -10,7 +10,7 @@ import { LayoutMini } from '../components/LayoutMini'
 import { THEMES, getTheme, type LayoutKind } from '../lib/themes'
 import { MAX_PHOTOS, fillSlots, countPhotoSlots, type AssetRef } from '../lib/design'
 import { prepareUpload, registerLocal, getLocal } from '../lib/images'
-import { draftStore } from '../lib/draft'
+import { draftChatTarget, draftStore } from '../lib/draft'
 import { getTemplate } from '../lib/api'
 import { errorMessage } from '../lib/supabase'
 import type { CustomTemplate } from '../lib/types'
@@ -38,6 +38,11 @@ export function BoothPage() {
   const [countdown, setCountdown] = useState<number>(3)
   const [mirror, setMirror] = useState(true)
   const [running, setRunning] = useState(false)
+  // opened from a chat? keep the "send back to the chat" target; otherwise forget any stale one
+  const [chatTarget] = useState(() => {
+    if (params.get('for') !== 'chat') { draftChatTarget.clear(); return null }
+    return draftChatTarget.get()
+  })
   const stopRun = useRef(false)
   const cam = useCamera()
   const view = useRef<CameraViewHandle>(null)
@@ -149,6 +154,11 @@ export function BoothPage() {
         <div className="w-10 sm:w-[132px]" />
       </header>
 
+      {chatTarget && (
+        <p className="relative z-10 mx-auto mt-4 w-fit rounded-full border border-paper/15 bg-booth-2 px-4 py-1.5 text-center text-sm text-paper/80">
+          Making a strip for <b className="text-paper">{chatTarget.name}</b> — you can send it to the chat from the editor.
+        </p>
+      )}
       <nav className="relative z-10 mx-auto mt-6 flex max-w-xl items-center justify-center gap-1 px-4" aria-label="Booth steps">
         {visibleSteps.map((s, i) => {
           const idx = visibleSteps.findIndex((x) => x.id === step)

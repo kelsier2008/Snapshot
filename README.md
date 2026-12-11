@@ -29,13 +29,14 @@ The first run takes 5–15 minutes (Docker downloads the database images); later
 ## Contents
 
 1. [What's in the box](#whats-in-the-box)
-2. [Run it locally](#run-it-locally)
-3. [Tests](#tests)
-4. [Deploy (Vercel only)](#deploy-vercel-only)
-5. [Making someone a moderator](#making-someone-a-moderator)
-6. [How privacy and sharing work](#how-privacy-and-sharing-work)
-7. [Project layout](#project-layout)
-8. [Known limitations](#known-limitations)
+2. [The Message Booth](#the-message-booth)
+3. [Run it locally](#run-it-locally)
+4. [Tests](#tests)
+5. [Deploy (Vercel only)](#deploy-vercel-only)
+6. [Making someone a moderator](#making-someone-a-moderator)
+7. [How privacy and sharing work](#how-privacy-and-sharing-work)
+8. [Project layout](#project-layout)
+9. [Known limitations](#known-limitations)
 
 ---
 
@@ -53,6 +54,46 @@ The first run takes 5–15 minutes (Docker downloads the database images); later
 | Community templates: trending/featured/new/popular, categories, search, favourite, report, "use" = private copy, moderation queue | `src/pages/Community.tsx` |
 | Gallery: creations, photos, templates, favourites, share links | `src/pages/Gallery.tsx` |
 | Export: high-res PNG, JPEG, 4×6 in print sheet — rendered from the same canvas you edit | `src/components/editor/Editor.tsx` |
+| The Message Booth: private 1:1 and group chats with Polaroid messages, sealed letters, time capsules, voice notes, photo replies, a memory wall, an optional daily question and photo streaks ([details below](#the-message-booth)) | `src/pages/Messages.tsx`, `src/pages/MemoryWall.tsx`, `src/components/messages/*`, `src/lib/messages.ts`, `src/lib/messaging.tsx`, migration `20261211000001_message_booth.sql` |
+
+---
+
+## The Message Booth
+
+A messaging space with the look of a photo-booth scrapbook. Open it from **Messages** in the top bar (`/messages`).
+
+**Starting a chat.** Each person picks a username in **Settings → Profile**. To start a chat you type someone's *exact* username: there is no directory to browse. Anyone can turn off *Let people find me by username* in **Settings → Messages & notifications**.
+
+| Feature | How it works |
+|---|---|
+| Chat (1:1 and groups) | Live text, photos and voice notes; timestamps, "Sent / Seen / Seen by N", typing indicator, online status, replies, edit (24 h), delete for everyone, search across your chats, unread badges, and sync across devices and tabs |
+| Polaroid messages | Photo (camera or upload) → border, background, film, caption font, orange date stamp, typed or drawn signature, draggable stickers, optional voice note. The recipient gets the finished 1000×1220 card |
+| Letters | Envelope, paper, handwriting font, ink, stickers and signature; the letter arrives sealed and opens with an envelope animation. The sender sees "opened by …" |
+| Photo replies | *Reply with a photo* on any message, or the camera button: take or upload photos, pick a look, add a caption |
+| Reactions | Original hearts, stars, flowers, cute characters, film and hand-drawn doodles, plus custom rubber stamps with your own text (up to 10 characters) |
+| Memory wall | Each conversation's photos, Polaroids and group strips land there automatically. You can also add photos by hand, caption them, pin them and file them into shared albums. A Daily answers tab and a private My favourites tab sit alongside. Only the conversation's members can see it |
+| Time capsules | Text and photos sealed until a date you pick. The *database clock* decides when they open; until then nobody but the sender can read them, not even through the API. Recipients get one notification at unlock time |
+| Daily question (optional, off by default) | The same question for everyone each day. Answers show together; *Skip today* is always there |
+| Photo streaks (optional, off by default, 1:1 only) | Counts the days you both shared a photo (UTC days). No reminders; it can be switched off any time |
+| Groups | Name, picture, invitations (people accept before they join), invite link that admins can reset, owner/admin/member roles (admins remove members; only the owner removes admins), group photo strips that each member fills from wherever they are |
+| Booth shortcut | *Booth* in the chat's **+** tray opens the photo booth. The editor then shows *Send to …*, which drops the finished strip into the chat |
+| Notifications | In-app bell. Message chatter collapses into one notification per chat, and reading the chat clears it. Each kind can be switched off in **Settings**, and each chat can be muted |
+
+**Privacy and security** (all enforced in Postgres, not only in the UI):
+- Row Level Security on every table. Only active members can see anything inside a conversation, and they see messages from the moment they joined.
+- Writes go through `SECURITY DEFINER` functions that take the sender from the session. A client can't choose sender ids or timestamps, or attach a file it didn't upload.
+- Photos and voice notes live in the private `message-media` bucket under `<conversation>/<uploader>/<file>` (10 MB, images and audio only). The app shows them through short-lived signed URLs. Removing someone from a group cuts off their access to everyone else's media immediately.
+- Realtime uses private channels authorized by the same membership rules. Events carry only ids, and clients refetch the content through RLS.
+- The camera and microphone only start after you tap a button. Photo EXIF/GPS data is removed before upload.
+- **Retention.** Messages stay until someone removes them:
+  - *Delete for everyone* removes a message and its files.
+  - *Clear history* hides everything so far for you only.
+  - When the last member leaves a group, everything in it is deleted.
+  - Deleting your account removes all your messages and every file you uploaded.
+  - *Remove unused photos* in Settings removes uploads that were never sent.
+  - Read notifications are kept for 30 days.
+
+Nothing extra needs configuring: it runs on the same Supabase project. On Vercel the new migration is applied by the next deploy.
 
 ---
 
@@ -101,9 +142,9 @@ Open http://localhost:5173. The camera needs a secure context: `localhost` count
 | Command | What it covers | Needs |
 |---|---|---|
 | `npm run typecheck` | Strict TypeScript across the app | — |
-| `npm test` | Unit tests: every layout × photo count fits and doesn't overlap, all 15 themes generate valid designs, re-spacing/re-counting keeps photos, document sanitiser rejects foreign buckets / path traversal / oversize values | — |
-| `npm run test:integration` (add `SNAPROOM_FUNCTIONS_URL=http://localhost:3999/api` with `node scripts/serve-api.mjs` running to test the Vercel Functions instead) | 41 security tests against the real database and functions: users can't read or write each other's projects, photos or storage; share links (owner-only creation, no storage URLs exposed, forged/replayed grants rejected, revoke and expiry take effect immediately, members-only links); rooms (join, lock, reset invite, remove, delete); community (forced fields ignored, copies never modify originals, favourites/reports counters, auto-hide at 3 reports, admin removal); account deletion | `supabase start` + `functions serve` |
-| `npm run test:e2e` | 10 browser flows (including the guest smoke test below) in Chromium with a fake camera: staying signed in / remembered email / shared-computer mode; guest booth (camera stays off until asked), sign-up → shoot 3 photos → save → QR link opens for a stranger → revoke cuts them off; two accounts join a shared room and see each other's photo arrive live; publish to community → another user uses a copy; password reset through the emailed link; editor export (decorations change the PNG, guest edits survive the login redirect); custom booth → My Template → duplicate → reuse in the booth | `supabase start` + `functions serve` + `npm run dev` |
+| `npm test` | Unit tests: every layout × photo count fits and doesn't overlap, all 15 themes generate valid designs, re-spacing/re-counting keeps photos, document sanitiser rejects foreign buckets / path traversal / oversize values, reaction ids match the database allowlist | — |
+| `npm run test:integration` (add `SNAPROOM_FUNCTIONS_URL=http://localhost:3999/api` with `node scripts/serve-api.mjs` running to test the Vercel Functions instead) | 83 security tests against the real database and functions (41 for the photo booth, 42 for the Message Booth): users can't read or write each other's projects, photos or storage; share links (owner-only creation, no storage URLs exposed, forged/replayed grants rejected, revoke and expiry take effect immediately, members-only links); rooms (join, lock, reset invite, remove, delete); community (forced fields ignored, copies never modify originals, favourites/reports counters, auto-hide at 3 reports, admin removal); account deletion. Message Booth: outsiders can't read, send, react, upload, list media or join channels; sealed capsules stay sealed until the database clock reaches the unlock time; invitations, invite links, roles and removals; wall, daily question, streaks; notification collapsing, muting, preferences and the 30-day cleanup; deleting an account removes its message media | `supabase start` + `functions serve` |
+| `npm run test:e2e` | 16 browser flows (including the guest smoke test below) in Chromium with a fake camera: staying signed in / remembered email / shared-computer mode; guest booth (camera stays off until asked), sign-up → shoot 3 photos → save → QR link opens for a stranger → revoke cuts them off; two accounts join a shared room and see each other's photo arrive live; publish to community → another user uses a copy; password reset through the emailed link; editor export (decorations change the PNG, guest edits survive the login redirect); custom booth → My Template → duplicate → reuse in the booth. Message Booth, with two or three real accounts: live chat with unread badges, notifications, receipts, typing, replies, reactions, edit, delete, a second device and search; photo reply, Polaroid with voice, voice note, sealed letter, time capsule (sealed for the recipient, also through the API, then opened after the database clock is moved forward); groups with invitations, invite link, group strip, memory wall, daily question, roles, rename and removal (the removed person loses the chat, the wall and the media); discoverability, hidden presence, notification preferences and photo streaks; booth → editor → *Send to …* | `supabase start` + `functions serve` + `npm run dev` |
 | `E2E_BASE_URL=https://your-app.vercel.app npx playwright test e2e/live-smoke.spec.ts --trace off` | Smoke test for a deployed site, as a guest (creates no account, stores nothing): landing, community feed from Supabase, share-link lookup through `/api/share`, shoot → decorate → download a strip | a deployed site |
 
 If Playwright's own browser isn't installed, point it at any Chromium: `PW_CHROMIUM_PATH=/path/to/chrome npm run test:e2e`.
@@ -167,10 +208,12 @@ Rate limits: database triggers cap, per user, how many projects, photos, templat
 
 ```
 src/
-  pages/            route screens (Landing, Auth, Booth, EditorPages, Gallery, Rooms, Community, Settings, Shared)
+  pages/            route screens (Landing, Auth, Booth, EditorPages, Gallery, Rooms, Community, Settings, Shared, Messages, MemoryWall)
   components/       AppLayout, Camera, ShareDialog, PublishDialog, LayoutMini, ui/ (design system)
   components/editor Konva canvas, panels, history
-  lib/              api (all data access), auth, design model + sanitiser, layouts, themes, stickers, images, fonts
+  components/messages  conversation view, message bubbles, composers (Polaroid, letter, capsule, photo, strip), people/groups, extras
+  lib/              api (all data access), auth, design model + sanitiser, layouts, themes, stickers, images, fonts,
+                    messages (Message Booth data access), messaging (realtime + inbox state), polaroid (card renderer), reactions
 supabase/
   migrations/       schema + RLS, storage, realtime authorization
   functions/        share (QR viewer + image proxy), delete-account — logic in _shared/handlers.js
@@ -188,3 +231,7 @@ e2e/                Playwright browser flows
 - Realtime *delete* notifications aren't filtered by RLS (a Supabase limitation): a room member could observe the IDs (UUIDs only, no content) of deleted rows in rooms they belong to.
 - Unsaved camera shots live only in the current tab; closing the tab before saving discards them (deliberate — nothing is uploaded without consent).
 - The e2e suite runs in Chromium only.
+- Message Booth notifications are in-app only: there are no emails and no phone push notifications.
+- Voice notes are recorded in whatever format the browser supports (WebM/Opus in Chrome and Firefox, MP4/AAC in Safari). Very old browsers without `MediaRecorder` can play voice notes but not record them.
+- Message search matches plain text in your chats (captions included). It doesn't search inside letters or sealed capsules.
+- Photo streak days and the daily question roll over at midnight UTC.
